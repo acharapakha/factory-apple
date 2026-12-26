@@ -1,0 +1,44 @@
+{
+  "name": "demo-walk",
+  "initialTheme": "light",
+  "initialTextSize": "normal",
+  "steps": [
+    {
+      "action": "type",
+      "name": "enter-note",
+      "identifier": "demo.note",
+      "text": "Release candidate ready"
+    },
+    {
+      "action": "choose",
+      "name": "choose-high",
+      "identifier": "demo.priority",
+      "value": "High"
+    },
+    {
+      "action": "press",
+      "name": "press-record",
+      "identifier": "demo.submit"
+    },
+    {
+      "action": "expect",
+      "name": "verify-recorded",
+      "text": "Recorded: High — Release candidate ready"
+    },
+    {
+      "action": "switchTheme",
+      "name": "switch-dark",
+      "theme": "dark"
+    },
+    {
+      "action": "setTextSize",
+      "name": "switch-largest",
+      "size": "largest"
+    },
+    {
+      "action": "check",
+      "name": "check-dark-largest"
+    }
+  ],
+  "end": "Release Checklist"
+}
