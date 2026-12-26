@@ -1,379 +1,141 @@
-import FactoryCheckCore
 import SwiftUI
 
+public enum DemoTheme: String, CaseIterable, Sendable { case light, dark }
+
+public enum DemoTextSize: String, CaseIterable, Sendable {
+  case normal, largest
+  public var scaleFactor: CGFloat { self == .largest ? 2.0 : 1.0 }
+}
+
 public enum DemoFault: String, CaseIterable, Sendable, Hashable {
-  case unnamedControl = "unnamed"
-  case smallTarget = "small-target"
-  case lowContrast = "low-contrast"
-  case outsideWindow = "outside-window"
-  case shortenedText = "shortened-text"
+  case unnamed, smallTarget = "small-target", lowContrast = "low-contrast"
+  case outsideWindow = "outside-window", shortenedText = "shortened-text"
 
-  public static func parseList(_ raw: String) -> Set<DemoFault> {
-    var result: Set<DemoFault> = []
+  public var elementID: String { "demo.fault.\(rawValue)" }
+
+  public static func parseStrict(_ raw: String) throws -> Set<DemoFault> {
+    var out: Set<DemoFault> = []
     for part in raw.split(separator: ",") {
-      let token = part.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-      if token == "all" {
-        return Set(Self.allCases)
+      let token = part.trimmingCharacters(in: .whitespacesAndNewlines)
+      if token.isEmpty { continue }
+      if token == "all" { return Set(allCases) }
+      guard let f = DemoFault(rawValue: token) else {
+        throw NSError(domain: "FactoryCheckDemo", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unknown fault: \(token)"])
       }
-      if let fault = Self(rawValue: token) {
-        result.insert(fault)
-      }
+      out.insert(f)
     }
-    return result
+    return out
   }
 }
 
-public struct DemoPalette: Sendable {
-  public let background: Color
-  public let surface: Color
-  public let ink: Color
-  public let secondaryInk: Color
-  public let accent: Color
-  public let accentInk: Color
-  public let faintInk: Color
-  public let border: Color
+public enum DemoStep: Sendable, Equatable {
+  case type(id: String, text: String)
+  case choose(container: String, option: String)
+  case press(id: String)
+  case expectText(String)
 
-  public init(
-    background: Color,
-    surface: Color,
-    ink: Color,
-    secondaryInk: Color,
-    accent: Color,
-    accentInk: Color,
-    faintInk: Color,
-    border: Color
-  ) {
-    self.background = background
-    self.surface = surface
-    self.ink = ink
-    self.secondaryInk = secondaryInk
-    self.accent = accent
-    self.accentInk = accentInk
-    self.faintInk = faintInk
-    self.border = border
-  }
-
-  public static func defaults(for theme: ThemeMode) -> DemoPalette {
-    switch theme {
-    case .light:
-      return DemoPalette(
-        background: Color(red: 0.96, green: 0.96, blue: 0.95),
-        surface: Color(red: 1.0, green: 1.0, blue: 1.0),
-        ink: Color(red: 0.08, green: 0.09, blue: 0.11),
-        secondaryInk: Color(red: 0.27, green: 0.30, blue: 0.34),
-        accent: Color(red: 0.06, green: 0.34, blue: 0.68),
-        accentInk: Color(red: 1.0, green: 1.0, blue: 1.0),
-        faintInk: Color(red: 0.84, green: 0.85, blue: 0.86),
-        border: Color(red: 0.72, green: 0.74, blue: 0.77)
-      )
-    case .dark:
-      return DemoPalette(
-        background: Color(red: 0.08, green: 0.09, blue: 0.11),
-        surface: Color(red: 0.13, green: 0.15, blue: 0.18),
-        ink: Color(red: 0.95, green: 0.96, blue: 0.97),
-        secondaryInk: Color(red: 0.76, green: 0.79, blue: 0.83),
-        accent: Color(red: 0.45, green: 0.75, blue: 1.0),
-        accentInk: Color(red: 0.05, green: 0.07, blue: 0.10),
-        faintInk: Color(red: 0.22, green: 0.24, blue: 0.28),
-        border: Color(red: 0.32, green: 0.35, blue: 0.40)
-      )
-    }
-  }
+  public static let walk: [DemoStep] = [
+    .type(id: "demo.note", text: "Release candidate ready"),
+    .choose(container: "demo.priority", option: "High"),
+    .press(id: "demo.submit"),
+    .expectText("Recorded: High — Release candidate ready"),
+  ]
 }
 
-/// Neutral sample screen used to prove every check catches its planted fault
-/// and passes cleanly when no fault is planted.
 public struct CheckDemoScreen: View {
-  public let theme: ThemeMode
-  public let textSize: TextSizePreset
-  public let palette: DemoPalette
+  public let theme: DemoTheme
+  public let textSize: DemoTextSize
   public let faults: Set<DemoFault>
-  public let minimumTargetHeight: CGFloat
 
-  @State private var noteText: String = ""
-  @State private var priority: String = "Normal"
-  @State private var statusText: String = "Ready"
-  @State private var pinCount: Int = 0
+  @State private var note = ""
+  @State private var priority = "Normal"
+  @State private var status = "Ready"
+  @State private var taps = 0
 
-  public init(
-    theme: ThemeMode = .light,
-    textSize: TextSizePreset = .normal,
-    palette: DemoPalette? = nil,
-    faults: Set<DemoFault> = [],
-    minimumTargetHeight: CGFloat? = nil
-  ) {
-    self.theme = theme
-    self.textSize = textSize
-    self.palette = palette ?? DemoPalette.defaults(for: theme)
-    self.faults = faults
-    #if os(iOS)
-    self.minimumTargetHeight = minimumTargetHeight ?? 44
-    #else
-    self.minimumTargetHeight = minimumTargetHeight ?? 28
-    #endif
+  public init(theme: DemoTheme = .light, textSize: DemoTextSize = .normal, faults: Set<DemoFault> = []) {
+    self.theme = theme; self.textSize = textSize; self.faults = faults
   }
+
+  private var dark: Bool { theme == .dark }
+  private var bg: Color { dark ? Color(red: 0.08, green: 0.09, blue: 0.11) : Color(red: 0.96, green: 0.96, blue: 0.95) }
+  private var surface: Color { dark ? Color(red: 0.13, green: 0.15, blue: 0.18) : .white }
+  private var ink: Color { dark ? Color(red: 0.95, green: 0.96, blue: 0.97) : Color(red: 0.08, green: 0.09, blue: 0.11) }
+  private var muted: Color { dark ? Color(red: 0.76, green: 0.79, blue: 0.83) : Color(red: 0.27, green: 0.30, blue: 0.34) }
+  private var accent: Color { dark ? Color(red: 0.45, green: 0.75, blue: 1.0) : Color(red: 0.06, green: 0.34, blue: 0.68) }
+  private var accentInk: Color { dark ? Color(red: 0.05, green: 0.07, blue: 0.10) : .white }
+  private var faint: Color { dark ? Color(red: 0.20, green: 0.22, blue: 0.26) : Color(red: 0.85, green: 0.86, blue: 0.87) }
+  private var border: Color { dark ? Color(red: 0.34, green: 0.37, blue: 0.42) : Color(red: 0.68, green: 0.70, blue: 0.74) }
 
   #if os(iOS)
-  private var headingFont: Font { .title2.weight(.semibold) }
+  private var minHit: CGFloat { 44 }
+  private var titleFont: Font { .title2.weight(.semibold) }
   private var bodyFont: Font { .body }
-  private var captionFont: Font { .footnote }
-  private var swiftUIDynamicType: DynamicTypeSize {
-    switch textSize {
-    case .normal: return .large
-    case .large: return .xxLarge
-    case .largest: return .accessibility5
-    }
-  }
+  private var smallFont: Font { .footnote }
   #else
-  private var headingFont: Font { .system(size: 20 * CGFloat(textSize.scaleFactor), weight: .semibold) }
-  private var bodyFont: Font { .system(size: 14 * CGFloat(textSize.scaleFactor)) }
-  private var captionFont: Font { .system(size: 12 * CGFloat(textSize.scaleFactor)) }
+  private var minHit: CGFloat { 28 }
+  private var titleFont: Font { .system(size: 18 * textSize.scaleFactor, weight: .semibold) }
+  private var bodyFont: Font { .system(size: 13 * textSize.scaleFactor) }
+  private var smallFont: Font { .system(size: 11 * textSize.scaleFactor) }
   #endif
 
   public var body: some View {
     #if os(iOS)
-    let scroll = ScrollView {
-      contentBody
-        .padding(16)
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(palette.background)
-    if textSize == .normal {
-      scroll
-    } else {
-      scroll.dynamicTypeSize(swiftUIDynamicType...swiftUIDynamicType)
-    }
+    let v = ScrollView { content.padding(16) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
+    if textSize == .largest { v.dynamicTypeSize(.accessibility5 ... .accessibility5) } else { v }
     #else
-    contentBody
-      .padding(20)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .background(palette.background)
+    content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
     #endif
   }
 
-  @ViewBuilder
-  private var contentBody: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Release Checklist")
-          .font(headingFont)
-          .foregroundStyle(palette.ink)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("demo.heading")
-          .accessibilityAddTraits(.isHeader)
-
-        Text("Prepare a short note and pick a priority before recording.")
-          .font(captionFont)
-          .foregroundStyle(palette.secondaryInk)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("demo.subtitle")
-      }
-
-      VStack(alignment: .leading, spacing: 10) {
-        Text("Note")
-          .font(captionFont.weight(.medium))
-          .foregroundStyle(palette.secondaryInk)
-          .accessibilityIdentifier("demo.noteLabel")
-
-        #if os(iOS)
-        TextField("Enter release note", text: $noteText, axis: .vertical)
-          .textFieldStyle(.plain)
-          .font(bodyFont)
-          .foregroundStyle(palette.ink)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 8)
-          .frame(minHeight: minimumTargetHeight)
-          .background(palette.surface)
-          .overlay(
-            RoundedRectangle(cornerRadius: 6)
-              .stroke(palette.border, lineWidth: 1)
-          )
-          .accessibilityLabel("Release note")
-          .accessibilityIdentifier("demo.note")
-        #else
-        TextField("Enter release note", text: $noteText)
-          .textFieldStyle(.plain)
-          .font(bodyFont)
-          .foregroundStyle(palette.ink)
-          .padding(.horizontal, 10)
-          .frame(minHeight: minimumTargetHeight)
-          .background(palette.surface)
-          .overlay(
-            RoundedRectangle(cornerRadius: 6)
-              .stroke(palette.border, lineWidth: 1)
-          )
-          .accessibilityLabel("Release note")
-          .accessibilityIdentifier("demo.note")
-        #endif
-
-        Text("Priority")
-          .font(captionFont.weight(.medium))
-          .foregroundStyle(palette.secondaryInk)
-          .accessibilityIdentifier("demo.priorityLabel")
-
-        HStack(spacing: 8) {
-          ForEach(["Low", "Normal", "High"], id: \.self) { option in
-            let isSelected = priority == option
-            Button {
-              priority = option
-            } label: {
-              Text(option)
-                .font(isSelected ? bodyFont.weight(.semibold) : bodyFont)
-                .foregroundStyle(isSelected ? palette.accentInk : palette.ink)
-                .padding(.horizontal, 12)
-                .frame(minWidth: minimumTargetHeight, minHeight: minimumTargetHeight)
-                .background(isSelected ? palette.accent : palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(
-                  RoundedRectangle(cornerRadius: 6)
-                    .stroke(isSelected ? palette.accent : palette.border, lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(option)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityIdentifier("demo.priority.\(option.lowercased())")
-          }
+  @ViewBuilder private var content: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Release Checklist").font(titleFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("demo.heading").accessibilityAddTraits(.isHeader)
+      TextField("Enter note", text: $note, axis: .vertical).textFieldStyle(.plain).font(bodyFont).foregroundStyle(ink)
+        .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: minHit).background(surface)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(border)).accessibilityLabel("Release note").accessibilityIdentifier("demo.note")
+      HStack(spacing: 8) {
+        ForEach(["Low", "Normal", "High"], id: \.self) { option in
+          let on = priority == option
+          Button { priority = option } label: {
+            Text(option).font(on ? bodyFont.weight(.semibold) : bodyFont).foregroundStyle(on ? accentInk : ink)
+              .padding(.horizontal, 12).frame(minWidth: minHit, minHeight: minHit).background(on ? accent : surface)
+              .clipShape(RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? accent : border))
+          }.buttonStyle(.plain).accessibilityLabel(option).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("demo.priority.\(option.lowercased())")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("demo.priority")
-      }
-      .padding(14)
-      .background(palette.surface)
-      .clipShape(RoundedRectangle(cornerRadius: 8))
-      .overlay(
-        RoundedRectangle(cornerRadius: 8)
-          .stroke(palette.border, lineWidth: 1)
-      )
-
-      // On macOS, a shortened reference WITH a `.help(...)` full form proves the full-form rule.
-      // On iOS (no hover tooltips), the full digest wraps so nothing is ever clipped.
-      let fullRef = "Build digest sha256:9f84b2c1d0e7a43198bc52ef7109ab34cdef0123"
+      }.accessibilityElement(children: .contain).accessibilityIdentifier("demo.priority")
+      Button {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        status = "Recorded: \(priority) — \(trimmed.isEmpty ? "(none)" : trimmed)"
+      } label: {
+        Text("Record").font(bodyFont.weight(.semibold)).foregroundStyle(accentInk).padding(.horizontal, 14)
+          .frame(minWidth: minHit, minHeight: minHit).background(accent).clipShape(RoundedRectangle(cornerRadius: 6))
+      }.buttonStyle(.plain).accessibilityLabel("Record").accessibilityIdentifier("demo.submit")
+      Text(status).font(bodyFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.status")
+      let digest = "Build digest sha256:9f84b2c1d0e7a43198bc52ef7109ab34"
       #if os(macOS)
-      Text(fullRef)
-        .font(captionFont)
-        .foregroundStyle(palette.secondaryInk)
-        .lineLimit(1)
-        .frame(maxWidth: 220, alignment: .leading)
-        .help(fullRef)
-        .accessibilityIdentifier("demo.refWithFullForm")
+      Text(digest).font(smallFont).foregroundStyle(muted).lineLimit(1).frame(maxWidth: 180, alignment: .leading).help(digest).accessibilityIdentifier("demo.refWithHelp")
       #else
-      Text(fullRef)
-        .font(captionFont)
-        .foregroundStyle(palette.secondaryInk)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("demo.refWithFullForm")
+      Text(digest).font(smallFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.refWithHelp")
       #endif
-
-      HStack(spacing: 10) {
-        Button {
-          let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
-          let detail = trimmed.isEmpty ? "(no note)" : trimmed
-          statusText = "Recorded: \(priority) — \(detail)"
-        } label: {
-          Text("Record")
-            .font(bodyFont.weight(.semibold))
-            .foregroundStyle(palette.accentInk)
-            .padding(.horizontal, 16)
-            .frame(minWidth: minimumTargetHeight, minHeight: minimumTargetHeight)
-            .background(palette.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Record")
-        .accessibilityIdentifier("demo.submit")
-
-        Button {
-          noteText = ""
-          priority = "Normal"
-          statusText = "Ready"
-        } label: {
-          Text("Reset")
-            .font(bodyFont.weight(.medium))
-            .foregroundStyle(palette.ink)
-            .padding(.horizontal, 14)
-            .frame(minWidth: minimumTargetHeight, minHeight: minimumTargetHeight)
-            .background(palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(
-              RoundedRectangle(cornerRadius: 6)
-                .stroke(palette.border, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Reset")
-        .accessibilityIdentifier("demo.reset")
+      if faults.contains(.unnamed) {
+        Button { taps += 1 } label: { Circle().fill(accent).frame(width: minHit, height: minHit) }
+          .buttonStyle(.plain).accessibilityLabel("").accessibilityIdentifier(DemoFault.unnamed.elementID)
       }
-
-      Text(statusText)
-        .font(bodyFont.weight(.medium))
-        .foregroundStyle(palette.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("demo.status")
-
-      // MARK: - Optional Planted Faults
-
-      if faults.contains(.unnamedControl) {
-        Button {
-          pinCount += 1
-        } label: {
-          Circle()
-            .fill(palette.accent)
-            .frame(width: minimumTargetHeight, height: minimumTargetHeight)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("")
-        .accessibilityIdentifier("demo.fault.unnamed")
-      }
-
       if faults.contains(.smallTarget) {
-        Button {
-          pinCount += 1
-        } label: {
-          Text("Go")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(palette.accentInk)
-            .frame(width: 16, height: 16)
-            .background(palette.accent)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Tiny pin")
-        .accessibilityIdentifier("demo.fault.smallTarget")
+        Button { taps += 1 } label: { Image(systemName: "plus").foregroundStyle(accentInk).frame(width: 16, height: 16).background(accent) }
+          .buttonStyle(.plain).accessibilityLabel("Tiny").accessibilityIdentifier(DemoFault.smallTarget.elementID)
       }
-
       if faults.contains(.lowContrast) {
-        Text("Faint status notice that fails contrast")
-          .font(bodyFont)
-          .foregroundStyle(palette.faintInk)
-          .padding(4)
-          .background(palette.background)
-          .accessibilityIdentifier("demo.fault.lowContrast")
+        Text("Low contrast notice").font(bodyFont).foregroundStyle(faint).padding(4).background(bg).accessibilityIdentifier(DemoFault.lowContrast.elementID)
       }
-
       if faults.contains(.shortenedText) {
-        Text("Release archive verification failed because two signatures did not match the expected build manifest")
-          .font(bodyFont)
-          .foregroundStyle(palette.ink)
-          .lineLimit(1)
-          .frame(width: 120, alignment: .leading)
-          .accessibilityIdentifier("demo.fault.shortenedText")
+        Text("Release archive verification failed because two signatures did not match the build manifest")
+          .font(bodyFont).foregroundStyle(ink).lineLimit(1).frame(width: 110, alignment: .leading).accessibilityIdentifier(DemoFault.shortenedText.elementID)
       }
-
       if faults.contains(.outsideWindow) {
-        Button {
-          pinCount += 1
-        } label: {
-          Text("Overflow")
-            .font(bodyFont.weight(.semibold))
-            .foregroundStyle(palette.accentInk)
-            .padding(.horizontal, 12)
-            .frame(minHeight: minimumTargetHeight)
-            .background(palette.accent)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Overflow")
-        .accessibilityIdentifier("demo.fault.outsideWindow")
-        .offset(x: 900)
+        Button { taps += 1 } label: { Text("Edge").font(bodyFont.weight(.semibold)).foregroundStyle(accentInk).padding(.horizontal, 12).frame(minHeight: minHit).background(accent) }
+          .buttonStyle(.plain).accessibilityLabel("Edge").accessibilityIdentifier(DemoFault.outsideWindow.elementID).offset(x: 900)
       }
     }
   }

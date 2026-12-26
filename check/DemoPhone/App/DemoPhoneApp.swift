@@ -1,65 +1,25 @@
-import FactoryCheckCore
 import FactoryCheckDemo
 import SwiftUI
 
-@MainActor
-@Observable
-final class DemoAppState {
-  var theme: ThemeMode
-  var textSize: TextSizePreset
-  let faults: Set<DemoFault>
-  private let controlURL: URL?
-  private var lastSeq: Int = 0
-  private var timer: Timer?
-
-  init() {
-    let launch = CheckLaunchState.fromProcessInfo()
-    self.theme = launch.theme
-    self.textSize = launch.textSize
-    self.faults = DemoFault.parseList(launch.faults.joined(separator: ","))
-    self.controlURL = launch.controlFilePath.map { URL(fileURLWithPath: $0) }
-    startControlPolling()
-  }
-
-  private func startControlPolling() {
-    guard let controlURL else { return }
-    timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated {
-        self?.pollControlFile(at: controlURL)
-      }
-    }
-  }
-
-  private func pollControlFile(at url: URL) {
-    guard let data = try? Data(contentsOf: url),
-          let update = try? JSONDecoder().decode(CheckControlUpdate.self, from: data),
-          update.seq > lastSeq else {
-      return
-    }
-    lastSeq = update.seq
-    if let rawTheme = update.theme, let parsed = ThemeMode.parse(rawTheme) {
-      theme = parsed
-    }
-    if let rawSize = update.textSize, let parsed = TextSizePreset.parse(rawSize) {
-      textSize = parsed
-    }
-    let ackURL = URL(fileURLWithPath: url.path + ".ack")
-    try? "\(update.seq)".write(to: ackURL, atomically: true, encoding: .utf8)
-  }
-}
-
 @main
 struct DemoPhoneApp: App {
-  @State private var state = DemoAppState()
+  private let theme: DemoTheme
+  private let textSize: DemoTextSize
+  private let faults: Set<DemoFault>
+
+  init() {
+    let args = ProcessInfo.processInfo.arguments
+    func arg(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    theme = arg("-DEMO_THEME").flatMap(DemoTheme.init(rawValue:)) ?? .light
+    textSize = arg("-DEMO_TEXT_SIZE").flatMap(DemoTextSize.init(rawValue:)) ?? .normal
+    do { faults = try arg("-DEMO_FAULTS").map(DemoFault.parseStrict) ?? [] }
+    catch { fatalError("Invalid -DEMO_FAULTS: \(error.localizedDescription)") }
+  }
 
   var body: some Scene {
     WindowGroup {
-      CheckDemoScreen(
-        theme: state.theme,
-        textSize: state.textSize,
-        faults: state.faults
-      )
-      .preferredColorScheme(state.theme == .dark ? .dark : .light)
+      CheckDemoScreen(theme: theme, textSize: textSize, faults: faults)
+        .preferredColorScheme(theme == .dark ? .dark : .light)
     }
   }
 }

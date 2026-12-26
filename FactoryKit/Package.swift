@@ -3,42 +3,15 @@ import PackageDescription
 
 let package = Package(
   name: "FactoryKit",
-  platforms: [
-    .macOS(.v26),
-    .iOS(.v26),
-  ],
+  platforms: [.macOS(.v26), .iOS(.v26)],
   products: [
-    .library(name: "FactoryCheckCore", targets: ["FactoryCheckCore"]),
-    .library(name: "FactoryCheck", targets: ["FactoryCheck"]),
-    .library(name: "FactoryCheckDriver", targets: ["FactoryCheckDriver"]),
     .library(name: "FactoryCheckDemo", targets: ["FactoryCheckDemo"]),
-    .executable(name: "factory-check-demo", targets: ["FactoryCheckDemoCLI"]),
+    .library(name: "FactoryCheck", targets: ["FactoryCheck"]),
   ],
   targets: [
-    .target(
-      name: "FactoryCheckCore"
-    ),
-    .target(
-      name: "FactoryCheck",
-      dependencies: ["FactoryCheckCore"],
-      exclude: ["CHARTER.md"]
-    ),
-    .target(
-      name: "FactoryCheckDriver",
-      dependencies: ["FactoryCheckCore"]
-    ),
-    .target(
-      name: "FactoryCheckDemo",
-      dependencies: ["FactoryCheckCore"]
-    ),
-    .executableTarget(
-      name: "FactoryCheckDemoCLI",
-      dependencies: ["FactoryCheckCore", "FactoryCheck", "FactoryCheckDemo"]
-    ),
-    .testTarget(
-      name: "FactoryCheckTests",
-      dependencies: ["FactoryCheckCore", "FactoryCheck", "FactoryCheckDemo"]
-    ),
+    .target(name: "FactoryCheckDemo"),
+    .target(name: "FactoryCheck", dependencies: ["FactoryCheckDemo"], exclude: ["CHARTER.md"]),
+    .testTarget(name: "FactoryCheckTests", dependencies: ["FactoryCheck", "FactoryCheckDemo"]),
   ],
   swiftLanguageModes: [.v6]
 )
