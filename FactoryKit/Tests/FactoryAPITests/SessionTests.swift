@@ -34,8 +34,8 @@ private final class MemoryLogins: LoginStore {
   /// Runs when one was written or removed.
   let changed = Mutex<(@Sendable () -> Void)?>(nil)
   let kept = Mutex<[URL: String]>([:])
-  let refuses: Bool
-  init(refuses: Bool = false) { self.refuses = refuses }
+  let refuses: Mutex<Bool>
+  init(refuses: Bool = false) { self.refuses = Mutex(refuses) }
   func token(for factory: URL) -> String? {
     #expect(!Thread.isMainThread)
     return kept.withLock { $0[factory] }
@@ -43,7 +43,7 @@ private final class MemoryLogins: LoginStore {
   func keep(_ token: String, for factory: URL) throws {
     #expect(!Thread.isMainThread)
     keeping.withLock { $0 }?(token)
-    if refuses { throw Full() }
+    if refuses.withLock({ $0 }) { throw Full() }
     kept.withLock { $0[factory] = token }
     changed.withLock { $0 }?()
   }
@@ -966,8 +966,14 @@ private final class Gate: Sendable {
   let own = try #require(device.notes.first).deletingLastPathComponent()
   try Data().write(to: device.folder.appending(path: ".DS_Store"))
   try Data().write(to: own.appending(path: ".DS_Store"))
-  let cutOff = own.appending(path: ".cut-off")
+  // A write that the end of the app cut off, and a folder of somebody else. Neither can be read.
+  let cutOff = try #require(device.notes.first).appendingPathExtension("new")
+  let foreign = device.folder.appending(path: "foreign", directoryHint: .isDirectory)
   try FileManager.default.copyItem(at: #require(device.notes.first), to: cutOff)
+  try FileManager.default.createDirectory(at: foreign, withIntermediateDirectories: false)
+  for file in [cutOff, foreign] {
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path())
+  }
   let stray = own.appending(path: "folder.json", directoryHint: .isDirectory)
   try FileManager.default.createDirectory(at: stray, withIntermediateDirectories: false)
   let next = await device.start()
@@ -1136,6 +1142,100 @@ func theLastOfTwoSignInsIsKept(thenSignsOut: Bool) async throws {
   try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
   let next = await device.start()
   await until { isSignedOut(next, device) }
+}
+
+/// Why: a sign-in that waited for one sign-out went on after the next one, and its login stayed.
+@MainActor @Test(.timeLimit(.minutes(1))) func aLaterSignOutEndsASignInThatWaits() async throws {
+  let gate = Gate()
+  gate.set { $0.people["made-up-2"] = "alice" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  var later: [Task<Void, Never>] = []
+  let isOut = await device.signOut(session) {
+    for step in 0..<3 {
+      var hasBegun = false
+      later.append(
+        Task {
+          hasBegun = true
+          if step == 2 { _ = await session.signOut() } else {
+            await session.signIn(address: server.address.absoluteString, login: "made-up-2")
+          }
+        })
+      await until { hasBegun }
+    }
+  }
+  for task in later { await task.value }
+  #expect(isOut && isSignedOut(session, device))
+}
+
+/// Why: when the Keychain refused the login of the next person, their sign-out took the notes of the one before along.
+@MainActor @Test func aSignOutLeavesTheNotesOfSomebodyElse() async throws {
+  let gate = Gate()
+  gate.set { $0.people["bobs"] = "bob" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  let hers = device.notes
+  device.logins.refuses.withLock { $0 = true }
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  #expect(await session.giveUp(nil, signIn: session.signInID))
+  _ = try? await source(session)?.send(FactoryCommand(nextStart))
+  #expect(device.notes.count == 2)
+  // Why: the next start asks for a login, as the app says, and doesn't open with that of somebody else.
+  #expect(!session.keepsLogin && device.logins.kept.withLock { $0.isEmpty })
+  #expect(await session.signOut())
+  #expect(hers.count == 1 && device.notes.map(\.lastPathComponent) == hers.map(\.lastPathComponent))
+}
+
+/// Why: a question that was on its way went on with the login after the sign-out.
+@MainActor @Test(.timeLimit(.minutes(1))) func theSignOutEndsWhatIsOnItsWay() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  defer { gate.set { $0.holds = nil } }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let open = try #require(source(session))
+  gate.set { $0.holds = "/v1/" }
+  let before = server.questions.count
+  var isOver = false
+  let reading = Task {
+    _ = try? await open.board()
+    isOver = true
+  }
+  await until { server.questions.count > before }
+  #expect(await session.signOut())
+  // The factory still holds its answer back.
+  for _ in 0..<100 where !isOver { try await Task.sleep(for: .milliseconds(5)) }
+  #expect(isOver)
+  await reading.value
+}
+
+/// Ends the transport at the moment that it takes the login.
+private final class EndingLogins: LoginStore {
+  let transport = Mutex<Transport?>(nil)
+  func token(for _: URL) -> String? {
+    transport.withLock { $0 }?.end()
+    return "made-up-1"
+  }
+  func keep(_: String, for _: URL) {}
+  func forget(_: URL) {}
+}
+/// Why: a request that had the login already was sent after the sign-out, because it began a moment later.
+@MainActor @Test func aRequestThatHasTheLoginDoesNotBeginAfterTheEnd() async throws {
+  let server = try await Gate().serve()
+  let logins = EndingLogins()
+  let transport = try #require(Transport(address: server.address, logins: logins))
+  logins.transport.withLock { $0 = transport }
+  await #expect(throws: SourceProblem.signedOut) { try await transport.ask(Wire.getCapabilities()) }
+  #expect(server.questions.isEmpty)
 }
 
 /// Why: the app can end after each single thing that it stores. The next start has to find a login or finish its removal.
