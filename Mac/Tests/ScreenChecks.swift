@@ -29,6 +29,10 @@
         case .approval: (["Approve exactly this change?", "MAKE A CRITICAL CHANGE.*", "It can be taken back only*"], ["One-time code from your authenticator", "Go back", "Approve this change"])
         }
       }
+      /// In the largest text a confirmation first has room only for what is to be read. The rest comes at its end.
+      func controls(at text: CheckTextSize) -> Set<String> {
+        text == .largest && (self == .start || self == .approval) ? ["Go back", "Read on"] : required.controls
+      }
     }
     /// The window as it opens, in both text sizes. A long page also stands in one so high that nothing is out of sight.
     private static func windows(_ shown: Shown) -> [(Double, CheckTextSize)] {
@@ -39,6 +43,15 @@
       for (height, text) in Self.windows(shown) {
         let stage = try await stage(shown, theme, text, height)
         defer { stage.close() }
+        if shown.controls(at: text) != shown.required.controls {
+          let (_, findings) = try ScreenAudit.audit(stage: stage, required: shown.required.texts, controls: shown.controls(at: text))
+          #expect(findings == [], "\(shown) \(theme) unread")
+          for _ in 0..<80 where stage.nodes().contains(where: { $0.says("Read on") }) {
+            try stage.press(id: "Read on")
+            try await Task.sleep(for: .milliseconds(60))
+          }
+          try await Task.sleep(for: .milliseconds(150))
+        }
         let (checked, findings) = try ScreenAudit.audit(stage: stage, required: shown.required.texts, controls: shown.required.controls)
         #expect(checked > 10)
         #expect(findings == [], "\(shown) \(theme) \(text) \(height)")
@@ -54,7 +67,7 @@
           view.factoryTheme(theme == .dark ? .solarizedDark : .paper)
         }
         // The screens ask and lay out in tasks of their own. What is missing after that is for the audit to say.
-        let end = ContinuousClock.now + .seconds(5), (texts, controls) = shown.required
+        let end = ContinuousClock.now + .seconds(5), texts = shown.required.texts, controls = shown.controls(at: text)
         repeat { try await Task.sleep(for: .milliseconds(150)) } while ContinuousClock.now < end
           && !texts.union(controls).allSatisfy { text in stage.nodes().contains { $0.says(text) } }
         try await Task.sleep(for: .milliseconds(150))

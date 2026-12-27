@@ -177,8 +177,9 @@ public final class HiddenStage {
     return out
   }
 
+  /// By its identifier or its name.
   public func press(id: String) throws {
-    guard let node = nodes().first(where: { $0.id == id && $0.isInteractive }) else { throw StageError.failed("Control not found: \(id)") }
+    guard let node = nodes().first(where: { $0.says(id) && $0.isInteractive }) else { throw StageError.failed("Control not found: \(id)") }
     guard node.enabled else { throw StageError.failed("Control disabled: \(id)") }
     let s = NSSelectorFromString("accessibilityPerformPress")
     guard node.element.responds(to: s), let m = class_getInstanceMethod(object_getClass(node.element), s) else { throw StageError.failed("Cannot press: \(id)") }
