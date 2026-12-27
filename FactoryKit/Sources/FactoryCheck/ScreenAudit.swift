@@ -1,0 +1,135 @@
+#if os(macOS)
+import AppKit
+import FactoryCheckDemo
+import Foundation
+
+public enum AuditFault: String, CaseIterable, Sendable {
+  case unnamed, smallTarget = "small-target", lowContrast = "low-contrast"
+  case outsideWindow = "outside-window", shortenedText = "shortened-text", nothingChecked = "nothing-checked"
+}
+
+public struct AuditFinding: Equatable, Sendable, CustomStringConvertible {
+  public let kind: AuditFault; public let element: String; public let detail: String
+  public init(kind: AuditFault, element: String, detail: String) { self.kind = kind; self.element = element; self.detail = detail }
+  public var description: String { "[\(kind.rawValue)] \(element): \(detail)" }
+}
+
+@MainActor
+public enum ScreenAudit {
+  public static let macMinPoints = 24.0
+  public static let minContrast = 4.5
+
+  public static func audit(stage: HiddenStage) throws -> (checked: Int, findings: [AuditFinding]) {
+    guard let view = stage.host.contentView else {
+      return (0, [AuditFinding(kind: .nothingChecked, element: "window", detail: "No content view")])
+    }
+    let bitmap = try stage.renderBitmap(hidingCaret: true), nodes = stage.nodes(), bounds = view.bounds, allowed = bounds.insetBy(dx: -0.5, dy: -0.5)
+    var findings: [AuditFinding] = []; var checked = 0
+
+    for node in nodes {
+      let isText = node.role == "AXStaticText" && !(node.value.isEmpty && node.name.isEmpty)
+      guard node.isInteractive || isText else { continue }
+      checked += 1
+      if node.isInteractive && node.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        findings.append(AuditFinding(kind: .unnamed, element: node.tag, detail: "Control has no accessible name"))
+      }
+      guard let frame = node.frame, frame.width > 0.5, frame.height > 0.5 else {
+        findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Invalid or collapsed frame")); continue
+      }
+      if node.isInteractive && (frame.width + 0.25 < macMinPoints || frame.height + 0.25 < macMinPoints) {
+        findings.append(AuditFinding(kind: .smallTarget, element: node.tag, detail: String(format: "%.1fx%.1f pt < 24 pt", frame.width, frame.height)))
+      }
+      if !node.scrolls && !allowed.contains(frame) {
+        findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Outside window bounds"))
+      } else if node.scrolls, let sb = node.scrollBounds, frame.minX < sb.minX - 0.5 || frame.maxX > sb.maxX + 0.5 {
+        findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Overflows scroll bounds horizontally"))
+      }
+    }
+
+    for layout in stage.textLayouts where layout.rect.width >= 2 && layout.rect.height >= 2 {
+      let viewRect = view.isFlipped ? layout.rect : CGRect(x: layout.rect.minX, y: bounds.height - layout.rect.maxY, width: layout.rect.width, height: layout.rect.height)
+      let owner = matchingNode(for: viewRect, in: nodes)
+      let tag = owner?.tag ?? "text@\(Int(layout.rect.minX)),\(Int(layout.rect.minY))"
+
+      if layout.isTruncated {
+        let full = owner.map { $0.value.isEmpty ? $0.name : $0.value } ?? ""
+        let help = owner?.help.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if full.isEmpty || !help.contains(full) {
+          findings.append(AuditFinding(kind: .shortenedText, element: tag, detail: "Truncated without matching full form"))
+        }
+      }
+      guard owner?.enabled ?? true else { continue }
+      let clipped = viewRect.intersection(bounds)
+      guard clipped.width >= 3, clipped.height >= 3 else { continue }
+      checked += 1
+      findings += contrastFindings(in: clipped, element: tag, bitmap: bitmap, view: view)
+    }
+
+    for node in nodes where (node.role == "AXTextField" || node.role == "AXTextArea") && node.enabled {
+      guard !node.value.isEmpty || !node.placeholder.isEmpty, let frame = node.frame else { continue }
+      let text = textRegion(of: node, frame: frame, in: view)
+      let visible = text.intersection(bounds).intersection(node.scrollBounds ?? bounds)
+      // Text out of view has nothing to measure; a field without any room for its text is a finding.
+      if visible.isEmpty && !text.isEmpty { continue }
+      checked += 1
+      findings += contrastFindings(in: visible, element: node.tag, bitmap: bitmap, view: view)
+    }
+
+    if checked == 0 { findings.append(AuditFinding(kind: .nothingChecked, element: "window", detail: "Audit checked zero elements")) }
+    return (checked, findings)
+  }
+
+  private static func matchingNode(for rect: CGRect, in nodes: [StageNode]) -> StageNode? {
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    func area(_ r: CGRect?) -> CGFloat { r.map { $0.width * $0.height } ?? .greatestFiniteMagnitude }
+    return nodes.filter { $0.role == "AXStaticText" && $0.frame?.contains(center) == true }.min { area($0.frame) < area($1.frame) }
+      ?? nodes.filter { $0.isInteractive && $0.frame?.contains(center) == true }.min { area($0.frame) < area($1.frame) }
+      ?? nodes.filter { !$0.id.isEmpty && $0.frame?.intersects(rect) == true }.min { area($0.frame) < area($1.frame) }
+  }
+
+  private static func contrastFindings(in rect: CGRect, element: String, bitmap: NSBitmapImageRep, view: NSView) -> [AuditFinding] {
+    guard let ratio = measureContrast(in: rect, bitmap: bitmap, view: view) else {
+      return [AuditFinding(kind: .lowContrast, element: element, detail: "Text could not be measured")]
+    }
+    return ratio < minContrast ? [AuditFinding(kind: .lowContrast, element: element, detail: String(format: "%.2f:1 < 4.5:1", ratio))] : []
+  }
+
+  /// Only the text of a field, so that a border or an icon laid over its empty end cannot count as text.
+  private static func textRegion(of node: StageNode, frame: CGRect, in view: NSView) -> CGRect {
+    guard let field = (node.element as? NSTextField) ?? ((node.element as? NSCell)?.controlView as? NSTextField), let cell = field.cell else { return frame }
+    var rect = cell.drawingRect(forBounds: field.bounds)
+    if [.left, .natural].contains(field.alignment), field.userInterfaceLayoutDirection == .leftToRight {
+      rect.size.width = min(rect.width, cell.cellSize(forBounds: field.bounds).width)
+    }
+    return field.convert(rect, to: view)
+  }
+
+  private static func measureContrast(in rect: CGRect, bitmap: NSBitmapImageRep, view: NSView) -> Double? {
+    let b = view.bounds; guard !rect.isEmpty, b.width > 0, b.height > 0 else { return nil }
+    let sx = Double(bitmap.pixelsWide) / Double(b.width), sy = Double(bitmap.pixelsHigh) / Double(b.height)
+    let x0 = max(0, Int((Double(rect.minX) * sx).rounded(.down))), x1 = min(bitmap.pixelsWide, Int((Double(rect.maxX) * sx).rounded(.up)))
+    let y0 = max(0, Int(((view.isFlipped ? Double(rect.minY) : Double(b.height - rect.maxY)) * sy).rounded(.down)))
+    let y1 = min(bitmap.pixelsHigh, Int(((view.isFlipped ? Double(rect.maxY) : Double(b.height - rect.minY)) * sy).rounded(.up)))
+    guard x1 > x0, y1 > y0 else { return nil }
+    var hist: [UInt32: Int] = [:], edge: [UInt32: Int] = [:]
+    for y in y0..<y1 {
+      for x in x0..<x1 {
+        guard let c = bitmap.colorAt(x: x, y: y) else { continue }
+        let k = (UInt32(max(0, min(255, (c.redComponent * 255).rounded()))) << 16)
+          | (UInt32(max(0, min(255, (c.greenComponent * 255).rounded()))) << 8)
+          | UInt32(max(0, min(255, (c.blueComponent * 255).rounded())))
+        hist[k, default: 0] += 1
+        if y == y0 || y == y1 - 1 || x == x0 || x == x1 - 1 { edge[k, default: 0] += 1 }
+      }
+    }
+    guard let bg = edge.max(by: { $0.value < $1.value })?.key ?? hist.max(by: { $0.value < $1.value })?.key else { return nil }
+    let bgL = luminance(bg), minPx = max(3, Int((sx * sx).rounded()))
+    return hist.filter { $0.value >= minPx }.map { let l = luminance($0.key); return (max(l, bgL) + 0.05) / (min(l, bgL) + 0.05) }.max() ?? 1.0
+  }
+
+  private static func luminance(_ rgb: UInt32) -> Double {
+    func lin(_ v: UInt32) -> Double { let c = Double(v & 0xFF) / 255.0; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+    return 0.2126 * lin(rgb >> 16) + 0.7152 * lin(rgb >> 8) + 0.0722 * lin(rgb)
+  }
+}
+#endif

@@ -9,7 +9,10 @@ let package = Package(
     .library(
       name: "FactoryKit",
       targets: ["FactoryModel", "FactoryStandIn", "FactoryAPI", "FactoryEntry", "FactoryTheme", "FactoryDiff", "FactoryBoard"]
-    )
+    ),
+    // For tests only. No app links these.
+    .library(name: "FactoryCheckDemo", targets: ["FactoryCheckDemo"]),
+    .library(name: "FactoryCheck", targets: ["FactoryCheck"]),
   ],
   targets: [
     .target(name: "FactoryModel", dependencies: ["FactoryDiff"]),
@@ -26,6 +29,9 @@ let package = Package(
       exclude: ["CHARTER.md"],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
+    .target(name: "FactoryCheckDemo"),
+    .target(name: "FactoryCheck", dependencies: ["FactoryCheckDemo"], exclude: ["CHARTER.md"]),
+    .testTarget(name: "FactoryCheckTests", dependencies: ["FactoryCheck", "FactoryCheckDemo"]),
     .testTarget(
       name: "FactoryModelTests",
       dependencies: ["FactoryModel", "FactoryStandIn"],
