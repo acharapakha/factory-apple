@@ -28,7 +28,7 @@ private func connect(_ address: URL, _ folder: URL, _ operations: Set<String> = 
 }
 func example(_ path: String, _ change: [String: Any] = [:]) throws -> Data {
   let file = URL(filePath: #filePath).deletingLastPathComponent()
-    .appending(path: "../../../../../packages/contracts/fixtures/valid/\(path).json").standardized
+    .appending(path: "../../../contract/examples/\(path).json").standardized
   let read = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
   return try JSONSerialization.data(
     withJSONObject: #require(read?["value"] as? [String: Any]).merging(change) { $1 })
@@ -509,12 +509,12 @@ extension LocalServer {
     return LocalServer.Answer.none
   }
   let screen = CommandController(try connect(slow.address, folder.url))
-  async let sending: Void = screen.send(start)
+  async let attempt: Void = screen.send(start)
   while folder.files.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
   #expect(await !screen.giveUp())
   #expect(folder.files.count == 1)
   mayAnswer.withLock { $0 = true }
-  await sending
+  await attempt
   #expect(await screen.giveUp())
   #expect(folder.files.isEmpty)
 }

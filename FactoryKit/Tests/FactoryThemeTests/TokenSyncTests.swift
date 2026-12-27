@@ -4,8 +4,8 @@ import FactoryTheme
 
 @Suite("Token generation sync")
 struct TokenSyncTests {
-    private static var appleDirectory: URL {
-        // .../apps/apple/FactoryKit/Tests/FactoryThemeTests/TokenSyncTests.swift -> .../apps/apple
+    private static var repository: URL {
+        // FactoryKit/Tests/FactoryThemeTests/TokenSyncTests.swift -> the repository
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -13,9 +13,9 @@ struct TokenSyncTests {
             .deletingLastPathComponent()
     }
 
-    @Test("GeneratedTokens matches apps/apple/tokens.json for every token")
+    @Test("GeneratedTokens matches tokens.json for every token")
     func generatedTokensMatchJSON() throws {
-        let tokensURL = Self.appleDirectory.appendingPathComponent("tokens.json")
+        let tokensURL = Self.repository.appendingPathComponent("tokens.json")
         let data = try Data(contentsOf: tokensURL)
         let doc = try JSONDecoder().decode(TokensFile.self, from: data)
 
@@ -70,7 +70,7 @@ struct TokenSyncTests {
     #if os(macOS)
     @Test("GeneratedTokens.swift matches output of generate-tokens.py")
     func generatedFileMatchesGeneratorScript() throws {
-        let scriptURL = Self.appleDirectory.appendingPathComponent("scripts/generate-tokens.py")
+        let scriptURL = Self.repository.appendingPathComponent("scripts/generate-tokens.py")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["python3", scriptURL.path, "--check"]

@@ -1,0 +1,5 @@
+# A change here loosens or redefines a boundary.
+**/CHARTER.md @acharapakha
+/.github/** @acharapakha
+/contract/** @acharapakha
+/scripts/public-text.ts @acharapakha

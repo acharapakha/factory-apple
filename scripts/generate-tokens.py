@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Generate FactoryTheme Swift tokens from apps/apple/tokens.json.
+"""Generate FactoryTheme Swift tokens from tokens.json.
 
-Every key in apps/apple/tokens.json must be recognized and emitted into Swift;
+Every key in tokens.json must be recognized and emitted into Swift;
 unknown or missing keys fail generation so token drift cannot hide.
 
 Usage:
-    python3 apps/apple/scripts/generate-tokens.py           # write GeneratedTokens.swift
-    python3 apps/apple/scripts/generate-tokens.py --check   # exit 1 if out of sync
-    python3 apps/apple/scripts/generate-tokens.py --stdout  # print generated Swift
+    python3 scripts/generate-tokens.py           # write GeneratedTokens.swift
+    python3 scripts/generate-tokens.py --check   # exit 1 if out of sync
+    python3 scripts/generate-tokens.py --stdout  # print generated Swift
 """
 
 from __future__ import annotations
@@ -213,8 +213,8 @@ def render(tokens: dict) -> str:
     themes = tokens["themes"]
     require_exact_keys(themes, {"solarized-dark", "paper"}, "tokens.themes")
 
-    return f"""// Generated from apps/apple/tokens.json by apps/apple/scripts/generate-tokens.py.
-// Do not edit by hand; re-run `python3 apps/apple/scripts/generate-tokens.py`.
+    return f"""// Generated from tokens.json by scripts/generate-tokens.py.
+// Do not edit by hand; re-run `python3 scripts/generate-tokens.py`.
 
 import Foundation
 import SwiftUI
@@ -415,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         if current != generated:
             print(
                 f"{args.output} is out of date with {args.input}. "
-                "Re-run `python3 apps/apple/scripts/generate-tokens.py`.",
+                "Re-run `python3 scripts/generate-tokens.py`.",
                 file=sys.stderr,
             )
             return 1

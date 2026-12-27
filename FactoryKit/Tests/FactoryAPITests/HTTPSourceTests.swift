@@ -9,7 +9,7 @@ import Testing
 /// The examples of the contract, which its own tests hold valid.
 private enum Example {
   static let folder = URL(filePath: #filePath).deletingLastPathComponent()
-    .appending(path: "../../../../../packages/contracts/fixtures/valid").standardized
+    .appending(path: "../../../contract/examples").standardized
 
   static func value(_ path: String) throws -> [String: Any] {
     let file = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "\(path).json")))

@@ -3,3 +3,16 @@ DerivedData/
 xcuserdata/
 .swiftpm/
 Package.resolved
+*.xcresult
+*.xcuserstate
+.DS_Store
+__pycache__/
+
+# Never commit secrets or signing files
+.env
+.env.*
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision

@@ -5,8 +5,8 @@
   @testable import FactoryAPI
   @testable import FactoryModel
 
-  /// The repository's own development API in a process of its own, with a clock and lost replies that this test sets.
-  /// `FACTORY_TEST_ROOT` names the checkout that has it, with its packages installed. Its logins are fixed and made up.
+  /// The engine's own development API in a process of its own, with a clock and lost replies that this test sets.
+  /// `FACTORY_TEST_ROOT` names the engine's checkout, with its packages installed. Its logins are fixed and made up.
   private final class DevelopmentFactory: Sendable {
     static let root = ProcessInfo.processInfo.environment["FACTORY_TEST_ROOT"]
     let address: URL

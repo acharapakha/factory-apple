@@ -134,7 +134,7 @@
       #expect(await !kept.signOut())
       try await save(FactoryGate(kept) { DeskWindow($0) }, "gate-not-removed-\(theme.id)", theme, .large, size)
     }
-    /// The repository's own development API, which `FACTORY_TEST_ROOT` names the checkout of: from the sign-in to the end
+    /// The engine's own development API. `FACTORY_TEST_ROOT` names the engine's checkout: from the sign-in to the end
     /// of a decision, over HTTP. Its login is fixed and made up.
     @Test(.enabled(if: root != nil)) func theAppDecidesAtADevelopmentFactory() async throws {
       let (process, output) = (Process(), Pipe())

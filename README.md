@@ -1,5 +1,7 @@
 # Factory for Mac and iPhone
 
+The apps with which an owner looks after a [factory](https://github.com/acharapakha/factory): what needs a decision, the board, each item and each change. The factory itself, called the engine here, lives in its own repository and works without them.
+
 Native apps in Swift 6 and SwiftUI, for macOS 26 and iOS 26 and later. They use no web view and no package of anybody else.
 
 - `Mac/`, `Phone/`: the screens of each app. Xcode finds new files there by itself, so the project file rarely changes.
@@ -8,9 +10,31 @@ Native apps in Swift 6 and SwiftUI, for macOS 26 and iOS 26 and later. They use 
 - `FactoryKit/Sources/FactoryAPI`: the real factory over HTTP. Each command is noted on the device before it is sent, once, and the note goes when the owner has seen its end. A note holds the ID, the operation, the subject and digests. A direct refusal adds only a known problem code or an unknown marker. No authenticator code or private reason is saved. `FactorySession` leads from the start of an app to a source: sign-in, project, and a command from before. An app has one, shared by all its windows. The login is behind `LoginStore`.
 - `FactoryKit/Sources/FactoryEntry`: `FactoryGate`, the page that stands before the screens while there is no desk, and `SignOutButton`. On the iPhone it also covers everything while the app is not active. That was checked by hand: with a sheet open, the picture that the system keeps of the app showed only the cover.
 - `FactoryKit/Sources/FactoryDiff`: a stored change to read before a decision, with `DiffView(change:)`. Its `CHARTER.md` says what it promises.
-- `generated/`: words and types that `node scripts/apple-generate.ts` takes from the terminal, the board and the HTTP contract. `scripts/apple-generate.test.ts` fails when they are out of date.
+- `generated/` and `contract/`: what comes from the engine, see below.
 
 Both apps link the one product `FactoryKit`. A new target is added to its list in `Package.swift`.
+
+## What comes from the engine
+
+These files are the engine's and are never edited here. `contract/engine-commit` names the commit of the engine they come from.
+
+| File | What it is |
+|---|---|
+| `FactoryKit/Sources/FactoryModel/generated/Words.swift` | the words of the terminal and of the board |
+| `FactoryKit/Sources/FactoryAPI/generated/Wire.swift` | the types of the published HTTP contract, for the calls the apps make |
+| `FactoryKit/Tests/FactoryModelTests/generated/cases.json` | facts and the sentence that the terminal says about them |
+| `FactoryKit/Tests/FactoryBoardTests/Fixtures/board-cases.json` | tickets and what the board has to show of them |
+| `contract/examples/` | example answers of the contract, which the tests read |
+
+Until the engine releases them as a package, they are taken over by hand. In a checkout of the engine with its packages installed:
+
+```bash
+node scripts/apple-generate.ts <folder of this repository>
+```
+
+It writes all of them and the commit. Run the tests, and open a pull request with the result. A call that the apps don't make yet is first added to the lists at the top of the engine's `scripts/apple-wire.ts`.
+
+`tokens.json` holds the colours and sizes, and belongs to the apps. After a change, `python3 scripts/generate-tokens.py` writes `GeneratedTokens.swift`. The engine's web board has a file of its own with the same values: change both.
 
 ## Build a screen
 
@@ -35,7 +59,7 @@ Text from outside (a review, a line of a change) is shown as plain text: `Text(v
 
 ## Run
 
-Open `Factory.xcodeproj` and run `FactoryMac` or `FactoryPhone`. The scheme's launch argument `-scenario <name>` chooses a scenario from `Scenario.swift`. Without the argument the app asks for the address of a real factory and for a login. Make one for each device on the machine of the factory, with its `FACTORY_LOGIN_ROOT` set:
+Open `Factory.xcodeproj` and run `FactoryMac` or `FactoryPhone`. The scheme's launch argument `-scenario <name>` chooses a scenario from `Scenario.swift`. Without the argument the app asks for the address of a real factory and for a login. Make one for each device in the engine's checkout on the machine of the factory, with its `FACTORY_LOGIN_ROOT` set:
 
 ```bash
 node apps/api/src/main.ts login create mac --channel macos
@@ -65,4 +89,19 @@ xcodebuild test -project Factory.xcodeproj -scheme FactoryPhone -destination 'pl
 
 `Mac/Tests/ScreenChecks.swift` and `PhoneUITests/PhoneScreenChecks.swift` check the main screens of both apps: that what belongs there is there, has a name, is large enough to click or touch, can be read and isn't cut off. Add a new main screen to both lists. `swift test --package-path Mac --scratch-path .build/Mac` runs the first. Keep the scratch path: the app takes in all that lies in `Mac`, so what is built there breaks its build. Each test has a time limit. The third line runs the second with the other tests of the phone, and `check/iphone-check.py app` runs it alone on a simulator that it makes and deletes.
 
-The second line only builds: a release has no made-up factory, and the tests have to do without it there. No test takes the mouse or the keyboard, reads a login or leaves this machine. With `FACTORY_TEST_API=<address>` the HTTP source is also read against a development API that runs there. With `FACTORY_TEST_ROOT=<checkout>` the tests start that API themselves and send commands: a lost reply, a confirmation that is over, two devices at once.
+The second line only builds: a release has no made-up factory, and the tests have to do without it there. No test takes the mouse or the keyboard, reads a login or leaves this machine. With `FACTORY_TEST_API=<address>` the HTTP source is also read against a development API that runs there. With `FACTORY_TEST_ROOT=<checkout of the engine>`, its packages installed, the tests start that API themselves and send commands: a lost reply, a confirmation that is over, two devices at once.
+
+## Before a pull request
+
+```bash
+git ls-files -z '*.swift' ':!*/generated/*' ':!*/GeneratedTokens.swift' | xargs -0 swift format --in-place
+node --test 'scripts/*.test.ts' && node scripts/public-text.ts
+```
+
+The first line formats the code as CI wants it. The second needs Node (`.nvmrc`) and holds references to private documents out of this public repository.
+
+CI runs three groups of jobs, and `ci-ok` is the one that a merge needs. `mac` builds the Mac app and tests it and the shared code. `ios` builds the iPhone app once and tests it on three simulators and in one run inside the app. A pull request starts only the group whose files it changes. `main` always runs both.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). For commercial use see [COMMERCIAL.md](COMMERCIAL.md).

@@ -1,5 +1,5 @@
-// Generated from apps/apple/tokens.json by apps/apple/scripts/generate-tokens.py.
-// Do not edit by hand; re-run `python3 apps/apple/scripts/generate-tokens.py`.
+// Generated from tokens.json by scripts/generate-tokens.py.
+// Do not edit by hand; re-run `python3 scripts/generate-tokens.py`.
 
 import Foundation
 import SwiftUI

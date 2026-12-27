@@ -34,7 +34,7 @@
       return answer
     }
 
-    /// The same call as the factory's own in `packages/features/session/src/activities/host/git.ts`.
+    /// The same call as the engine's own in its `packages/features/session/src/activities/host/git.ts`.
     func diff(_ old: Tree, _ new: Tree) throws -> Data {
       func write(_ tree: Tree, _ index: String) throws -> String {
         for file in tree {
