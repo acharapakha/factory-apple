@@ -25,8 +25,8 @@ final class MacScreenCheckTests: XCTestCase {
   func testCleanScreenMatrixAndWalkPreservesState() throws {
     var n = 0
     for size in [CGSize(width: 640, height: 520), CGSize(width: 900, height: 640)] {
-      for textSize in DemoTextSize.allCases {
-        for theme in DemoTheme.allCases {
+      for textSize in CheckTextSize.allCases {
+        for theme in CheckTheme.allCases {
           n += 1
           let stage = HiddenStage(size: size, theme: theme, textSize: textSize) { CheckDemoScreen(theme: $0, textSize: $1) }
           defer { stage.close() }
@@ -41,7 +41,7 @@ final class MacScreenCheckTests: XCTestCase {
 
     let stage = HiddenStage(size: CGSize(width: 760, height: 580)) { CheckDemoScreen(theme: $0, textSize: $1) }
     defer { stage.close() }
-    try stage.run(DemoStep.walk)
+    try stage.run(CheckStep.demoWalk)
     stage.setTheme(.dark); stage.setTextSize(.largest)
     try stage.expectText("Recorded: High — Release candidate ready", on: "demo.status")
     try attachPNG(stage, name: "mac-walk-dark-largest.png")

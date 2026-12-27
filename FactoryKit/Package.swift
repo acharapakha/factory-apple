@@ -29,8 +29,8 @@ let package = Package(
       exclude: ["CHARTER.md"],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
-    .target(name: "FactoryCheckDemo"),
-    .target(name: "FactoryCheck", dependencies: ["FactoryCheckDemo"], exclude: ["CHARTER.md"]),
+    .target(name: "FactoryCheck", exclude: ["CHARTER.md"]),
+    .target(name: "FactoryCheckDemo", dependencies: ["FactoryCheck"]),
     .testTarget(name: "FactoryCheckTests", dependencies: ["FactoryCheck", "FactoryCheckDemo"]),
     .testTarget(
       name: "FactoryModelTests",

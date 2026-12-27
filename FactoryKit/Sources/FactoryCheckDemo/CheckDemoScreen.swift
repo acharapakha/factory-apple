@@ -1,10 +1,8 @@
+import FactoryCheck
 import SwiftUI
 
-public enum DemoTheme: String, CaseIterable, Sendable { case light, dark }
-
-public enum DemoTextSize: String, CaseIterable, Sendable {
-  case normal, largest
-  public var scaleFactor: CGFloat { self == .largest ? 2.0 : 1.0 }
+extension CheckTextSize {
+  fileprivate var scaleFactor: CGFloat { self == .largest ? 2.0 : 1.0 }
 }
 
 public enum DemoFault: String, CaseIterable, Sendable, Hashable {
@@ -28,13 +26,8 @@ public enum DemoFault: String, CaseIterable, Sendable, Hashable {
   }
 }
 
-public enum DemoStep: Sendable, Equatable {
-  case type(id: String, text: String)
-  case choose(container: String, option: String)
-  case press(id: String)
-  case expectText(id: String, text: String)
-
-  public static let walk: [DemoStep] = [
+extension CheckStep {
+  public static let demoWalk: [CheckStep] = [
     .type(id: "demo.note", text: "Release candidate ready"),
     .choose(container: "demo.priority", option: "High"),
     .press(id: "demo.submit"),
@@ -49,8 +42,8 @@ public struct CheckDemoScreen: View {
     "demo.submit", "demo.status", "demo.refWithHelp",
   ]
 
-  public let theme: DemoTheme
-  public let textSize: DemoTextSize
+  public let theme: CheckTheme
+  public let textSize: CheckTextSize
   public let faults: Set<DemoFault>
 
   @State private var note = ""
@@ -58,7 +51,7 @@ public struct CheckDemoScreen: View {
   @State private var status = "Ready"
   @State private var taps = 0
 
-  public init(theme: DemoTheme = .light, textSize: DemoTextSize = .normal, faults: Set<DemoFault> = []) {
+  public init(theme: CheckTheme = .light, textSize: CheckTextSize = .normal, faults: Set<DemoFault> = []) {
     self.theme = theme; self.textSize = textSize; self.faults = faults
   }
 
@@ -97,7 +90,8 @@ public struct CheckDemoScreen: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Release Checklist").font(titleFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("demo.heading").accessibilityAddTraits(.isHeader)
-      TextField("Enter note", text: $note, axis: .vertical).textFieldStyle(.plain).font(bodyFont).foregroundStyle(ink)
+      // Only the lines of a field can be touched, not the box around them: three are high enough.
+      TextField("Enter note", text: $note, axis: .vertical).lineLimit(3...6).textFieldStyle(.plain).font(bodyFont).foregroundStyle(ink)
         .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: minHit).background(surface)
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(border)).accessibilityLabel("Release note").accessibilityIdentifier("demo.note")
       HStack(spacing: 8) {

@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import FactoryCheckDemo
 import SwiftUI
 
 public struct TextLayoutBox: Sendable, Equatable { public let rect: CGRect; public let isTruncated: Bool }
@@ -16,7 +15,13 @@ public struct StageNode: @unchecked Sendable {
     "AXPopUpButton", "AXMenuButton", "AXSlider", "AXSwitch", "AXLink",
   ]
   public var isInteractive: Bool { Self.interactiveRoles.contains(role) && !NSStringFromClass(Swift.type(of: element)).hasPrefix("NSScroller") }
-  public var tag: String { !id.isEmpty ? id : (!name.isEmpty ? "\(role)(\(name))" : (role.isEmpty ? "unknown" : role)) }
+  var isText: Bool { role == "AXStaticText" || role == "AXHeading" }
+  var isBlank: Bool { (name + value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  /// Whether `text` is what it shows or says, or its identifier. With a `*` at its end, `text` is only how that begins.
+  public func says(_ text: String) -> Bool {
+    [id, name, value].contains { text.hasSuffix("*") ? $0.hasPrefix(text.dropLast()) : $0 == text }
+  }
+  public var tag: String { !id.isEmpty ? id : (!isBlank ? "\(role)(\(name.isEmpty ? value : name))" : (role.isEmpty ? "unknown" : role)) }
 }
 
 public enum StageError: Error, LocalizedError {
@@ -26,15 +31,15 @@ public enum StageError: Error, LocalizedError {
 
 @MainActor final class LayoutStore { var boxes: [TextLayoutBox] = [] }
 @MainActor @Observable final class StageState {
-  var theme: DemoTheme; var textSize: DemoTextSize
-  init(theme: DemoTheme, textSize: DemoTextSize) { self.theme = theme; self.textSize = textSize }
+  var theme: CheckTheme; var textSize: CheckTextSize
+  init(theme: CheckTheme, textSize: CheckTextSize) { self.theme = theme; self.textSize = textSize }
 }
 private final class HiddenWindow: NSWindow {
   override var canBecomeKey: Bool { true }; override var isKeyWindow: Bool { true }; override var isMainWindow: Bool { true }
 }
 
 private struct StageRoot<Content: View>: View {
-  let state: StageState; let layouts: LayoutStore; let build: (DemoTheme, DemoTextSize) -> Content
+  let state: StageState; let layouts: LayoutStore; let build: (CheckTheme, CheckTextSize) -> Content
   var body: some View {
     build(state.theme, state.textSize)
       .environment(\.colorScheme, state.theme == .dark ? .dark : .light)
@@ -67,8 +72,8 @@ public final class HiddenStage {
   private static let enhancedKey = "AXEnhancedUserInterface" as NSString
 
   public init<Content: View>(
-    size: CGSize = CGSize(width: 720, height: 560), theme: DemoTheme = .light, textSize: DemoTextSize = .normal,
-    @ViewBuilder content: @escaping @MainActor (DemoTheme, DemoTextSize) -> Content
+    size: CGSize = CGSize(width: 720, height: 560), theme: CheckTheme = .light, textSize: CheckTextSize = .normal,
+    @ViewBuilder content: @escaping @MainActor (CheckTheme, CheckTextSize) -> Content
   ) {
     Self.enter()
     let state = StageState(theme: theme, textSize: textSize); self.state = state
@@ -107,8 +112,8 @@ public final class HiddenStage {
   private static func setEnhancedUserInterface(_ on: Bool) {
     _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: on as NSNumber, with: enhancedKey)
   }
-  public func setTheme(_ theme: DemoTheme) { state.theme = theme; host.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua); settle(0.10) }
-  public func setTextSize(_ textSize: DemoTextSize) { state.textSize = textSize; settle(0.10) }
+  public func setTheme(_ theme: CheckTheme) { state.theme = theme; host.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua); settle(0.10) }
+  public func setTextSize(_ textSize: CheckTextSize) { state.textSize = textSize; settle(0.10) }
   public func settle(_ seconds: Double = 0.08) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)); host.contentView?.layoutSubtreeIfNeeded() }
   public func renderBitmap(hidingCaret: Bool = false) throws -> NSBitmapImageRep {
     let editor = hidingCaret ? host.firstResponder as? NSTextView : nil, caret = editor?.insertionPointColor
@@ -154,7 +159,8 @@ public final class HiddenStage {
       let name = [inh("accessibilityLabel"), inh("accessibilityTitle"), titleUI, (role == "AXTextField" || role == "AXTextArea") ? ph : ""].first { !$0.isEmpty } ?? ""
       let frame = rect(e)
       var kids = ask(e, "accessibilityChildren") as? [AnyObject] ?? []
-      if kids.isEmpty, let v = e as? NSView { kids = v.subviews }
+      // A list tells of its rows only by way of the views in them.
+      if kids.isEmpty || e is NSTableView, let v = e as? NSView { kids = v.subviews }
       let skip = (e as? NSControl)?.cell.map { cell in kids.contains { ($0 as? NSCell) === cell } } ?? false
       if !skip {
         out.append(StageNode(
@@ -163,6 +169,8 @@ public final class HiddenStage {
           scrolls: scrolls, enabled: bool(e, "isAccessibilityEnabled") ?? true, depth: depth, element: e
         ))
       }
+      // The parts of a scroll bar are the system's, without names, and gone when nobody scrolls.
+      if role == "AXScrollBar" { return }
       for kid in kids { visit(kid, depth + 1, scrolls || role == "AXScrollArea", (role == "AXScrollArea" ? frame : nil) ?? scrollBounds) }
     }
     visit(root, 0, false, nil)
@@ -207,7 +215,7 @@ public final class HiddenStage {
     }
   }
 
-  public func run(_ steps: [DemoStep]) throws {
+  public func run(_ steps: [CheckStep]) throws {
     for step in steps {
       switch step {
       case .type(let id, let text): try type(text, into: id)

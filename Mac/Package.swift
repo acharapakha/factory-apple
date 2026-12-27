@@ -14,7 +14,11 @@
         swiftSettings: [.defaultIsolation(MainActor.self)]),
       .testTarget(
         name: "FactoryMacTests",
-        dependencies: ["FactoryMacScreens", .product(name: "FactoryKit", package: "FactoryKit")],
+        dependencies: [
+          "FactoryMacScreens", .product(name: "FactoryKit", package: "FactoryKit"),
+          // Only here: no app links the checks.
+          .product(name: "FactoryCheck", package: "FactoryKit"),
+        ],
         path: "Tests",
         swiftSettings: [.defaultIsolation(MainActor.self), .define("SCREEN_TESTS")]),
     ],

@@ -1,10 +1,9 @@
 #if os(macOS)
 import AppKit
-import FactoryCheckDemo
 import Foundation
 
 public enum AuditFault: String, CaseIterable, Sendable {
-  case unnamed, smallTarget = "small-target", lowContrast = "low-contrast"
+  case missing, unnamed, smallTarget = "small-target", lowContrast = "low-contrast"
   case outsideWindow = "outside-window", shortenedText = "shortened-text", nothingChecked = "nothing-checked"
 }
 
@@ -14,20 +13,51 @@ public struct AuditFinding: Equatable, Sendable, CustomStringConvertible {
   public var description: String { "[\(kind.rawValue)] \(element): \(detail)" }
 }
 
+/// A picture as plain numbers: asking the bitmap for the color of each point takes seconds on a whole window.
+private struct Pixels {
+  let width, height: Int
+  private let bytes: [UInt8]
+  init(_ bitmap: NSBitmapImageRep) throws {
+    let (width, height) = (bitmap.pixelsWide, bitmap.pixelsHigh)
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    let drawn = bytes.withUnsafeMutableBytes { memory in
+      guard let image = bitmap.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+        data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      return true
+    }
+    guard drawn else { throw StageError.failed("Could not read the picture") }
+    (self.width, self.height, self.bytes) = (width, height, bytes)
+  }
+  subscript(x: Int, y: Int) -> UInt32 {
+    let at = (y * width + x) * 4
+    return UInt32(bytes[at]) << 16 | UInt32(bytes[at + 1]) << 8 | UInt32(bytes[at + 2])
+  }
+}
+
 @MainActor
 public enum ScreenAudit {
   public static let macMinPoints = 24.0
   public static let minContrast = 4.5
 
-  public static func audit(stage: HiddenStage) throws -> (checked: Int, findings: [AuditFinding]) {
+  /// `required` is what the screen must show and `controls` what somebody must be able to use there, each as in
+  /// `StageNode.says`: an audit says nothing about what is not there.
+  public static func audit(stage: HiddenStage, required: Set<String> = [], controls: Set<String> = []) throws -> (checked: Int, findings: [AuditFinding]) {
     guard let view = stage.host.contentView else {
       return (0, [AuditFinding(kind: .nothingChecked, element: "window", detail: "No content view")])
     }
-    let bitmap = try stage.renderBitmap(hidingCaret: true), nodes = stage.nodes(), bounds = view.bounds, allowed = bounds.insetBy(dx: -0.5, dy: -0.5)
+    let pixels = try Pixels(stage.renderBitmap(hidingCaret: true)), nodes = stage.nodes(), bounds = view.bounds, allowed = bounds.insetBy(dx: -0.5, dy: -0.5)
     var findings: [AuditFinding] = []; var checked = 0
+    for text in required.sorted() where !nodes.contains(where: { $0.says(text) }) {
+      findings.append(AuditFinding(kind: .missing, element: text, detail: "Not on the screen"))
+    }
+    for text in controls.sorted() where !nodes.contains(where: { $0.isInteractive && $0.says(text) }) {
+      findings.append(AuditFinding(kind: .missing, element: text, detail: "No such control"))
+    }
 
     for node in nodes {
-      let isText = node.role == "AXStaticText" && !(node.value.isEmpty && node.name.isEmpty)
+      let isText = node.isText && !node.isBlank
       guard node.isInteractive || isText else { continue }
       checked += 1
       if node.isInteractive && node.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -58,11 +88,13 @@ public enum ScreenAudit {
           findings.append(AuditFinding(kind: .shortenedText, element: tag, detail: "Truncated without matching full form"))
         }
       }
-      guard owner?.enabled ?? true else { continue }
-      let clipped = viewRect.intersection(bounds)
-      guard clipped.width >= 3, clipped.height >= 3 else { continue }
+      // Only a control can be off. The view around a text that can be selected says that of itself, too.
+      if let owner, owner.isInteractive ? !owner.enabled : owner.isBlank { continue }
+      // A sliver at the edge of what scrolls has no whole letter to measure.
+      let clipped = viewRect.intersection(bounds).intersection(owner?.scrollBounds ?? bounds)
+      guard clipped.width >= 3, clipped.height >= min(16, viewRect.height * 0.6) else { continue }
       checked += 1
-      findings += contrastFindings(in: clipped, element: tag, bitmap: bitmap, view: view)
+      findings += contrastFindings(in: clipped, element: tag, pixels: pixels, view: view)
     }
 
     for node in nodes where (node.role == "AXTextField" || node.role == "AXTextArea") && node.enabled {
@@ -72,7 +104,7 @@ public enum ScreenAudit {
       // Text out of view has nothing to measure; a field without any room for its text is a finding.
       if visible.isEmpty && !text.isEmpty { continue }
       checked += 1
-      findings += contrastFindings(in: visible, element: node.tag, bitmap: bitmap, view: view)
+      findings += contrastFindings(in: visible, element: node.tag, pixels: pixels, view: view)
     }
 
     if checked == 0 { findings.append(AuditFinding(kind: .nothingChecked, element: "window", detail: "Audit checked zero elements")) }
@@ -82,13 +114,13 @@ public enum ScreenAudit {
   private static func matchingNode(for rect: CGRect, in nodes: [StageNode]) -> StageNode? {
     let center = CGPoint(x: rect.midX, y: rect.midY)
     func area(_ r: CGRect?) -> CGFloat { r.map { $0.width * $0.height } ?? .greatestFiniteMagnitude }
-    return nodes.filter { $0.role == "AXStaticText" && $0.frame?.contains(center) == true }.min { area($0.frame) < area($1.frame) }
+    return nodes.filter { $0.isText && $0.frame?.contains(center) == true }.min { area($0.frame) < area($1.frame) }
       ?? nodes.filter { $0.isInteractive && $0.frame?.contains(center) == true }.min { area($0.frame) < area($1.frame) }
       ?? nodes.filter { !$0.id.isEmpty && $0.frame?.intersects(rect) == true }.min { area($0.frame) < area($1.frame) }
   }
 
-  private static func contrastFindings(in rect: CGRect, element: String, bitmap: NSBitmapImageRep, view: NSView) -> [AuditFinding] {
-    guard let ratio = measureContrast(in: rect, bitmap: bitmap, view: view) else {
+  private static func contrastFindings(in rect: CGRect, element: String, pixels: Pixels, view: NSView) -> [AuditFinding] {
+    guard let ratio = measureContrast(in: rect, pixels: pixels, view: view) else {
       return [AuditFinding(kind: .lowContrast, element: element, detail: "Text could not be measured")]
     }
     return ratio < minContrast ? [AuditFinding(kind: .lowContrast, element: element, detail: String(format: "%.2f:1 < 4.5:1", ratio))] : []
@@ -104,20 +136,17 @@ public enum ScreenAudit {
     return field.convert(rect, to: view)
   }
 
-  private static func measureContrast(in rect: CGRect, bitmap: NSBitmapImageRep, view: NSView) -> Double? {
+  private static func measureContrast(in rect: CGRect, pixels: Pixels, view: NSView) -> Double? {
     let b = view.bounds; guard !rect.isEmpty, b.width > 0, b.height > 0 else { return nil }
-    let sx = Double(bitmap.pixelsWide) / Double(b.width), sy = Double(bitmap.pixelsHigh) / Double(b.height)
-    let x0 = max(0, Int((Double(rect.minX) * sx).rounded(.down))), x1 = min(bitmap.pixelsWide, Int((Double(rect.maxX) * sx).rounded(.up)))
+    let sx = Double(pixels.width) / Double(b.width), sy = Double(pixels.height) / Double(b.height)
+    let x0 = max(0, Int((Double(rect.minX) * sx).rounded(.down))), x1 = min(pixels.width, Int((Double(rect.maxX) * sx).rounded(.up)))
     let y0 = max(0, Int(((view.isFlipped ? Double(rect.minY) : Double(b.height - rect.maxY)) * sy).rounded(.down)))
-    let y1 = min(bitmap.pixelsHigh, Int(((view.isFlipped ? Double(rect.maxY) : Double(b.height - rect.minY)) * sy).rounded(.up)))
+    let y1 = min(pixels.height, Int(((view.isFlipped ? Double(rect.maxY) : Double(b.height - rect.minY)) * sy).rounded(.up)))
     guard x1 > x0, y1 > y0 else { return nil }
     var hist: [UInt32: Int] = [:], edge: [UInt32: Int] = [:]
     for y in y0..<y1 {
       for x in x0..<x1 {
-        guard let c = bitmap.colorAt(x: x, y: y) else { continue }
-        let k = (UInt32(max(0, min(255, (c.redComponent * 255).rounded()))) << 16)
-          | (UInt32(max(0, min(255, (c.greenComponent * 255).rounded()))) << 8)
-          | UInt32(max(0, min(255, (c.blueComponent * 255).rounded())))
+        let k = pixels[x, y]
         hist[k, default: 0] += 1
         if y == y0 || y == y1 - 1 || x == x0 || x == x1 - 1 { edge[k, default: 0] += 1 }
       }
