@@ -5,7 +5,7 @@ A merge often holds exactly the files that its pull request was tested with. A g
 true, and in every other case it runs, also when GitHub doesn't answer:
 - the push is a merge, its files are those of the pull request's last commit, and that commit contains the main before it;
 - every CI run of that commit was for a pull request of this repository into main, and is green;
-- the group ran there, or it was skipped there and main's run before the merge is green.
+- the group ran there, or it was skipped there and the newest run of main before the merge is green.
 Writes <group>=true or false for GitHub Actions, and the reason with its evidence into the job's summary.
 """
 import json
@@ -35,9 +35,16 @@ def ask(path, **query):
         return json.load(answer)
 
 
-def runs(commit, event):
-    found = ask("actions/workflows/ci.yml/runs", head_sha=commit, event=event, per_page=100)["workflow_runs"]
-    return [run for run in found if run["path"] == WORKFLOW and run["head_sha"] == commit and run["event"] == event]
+def everything(path, kind, **query):
+    """All that GitHub has. Its answers hold at most 100, and what is missing could be red."""
+    answer = ask(path, per_page=100, **query)
+    need(answer["total_count"] == len(answer[kind]), f"GitHub didn't show all {kind}.")
+    return answer[kind]
+
+
+def runs(commit, *events):
+    found = everything("actions/workflows/ci.yml/runs", "workflow_runs", head_sha=commit)
+    return [run for run in found if run["path"] == WORKFLOW and run["head_sha"] == commit and run["event"] in events]
 
 
 def tested(commit):
@@ -53,9 +60,11 @@ def tested(commit):
     for run in proofs:
         need(run["head_repository"] and run["head_repository"]["id"] == run["repository"]["id"], "The pull request came from a fork.")
         need(run["conclusion"] == "success", f"Not green: {run['html_url']}")
-        run["jobs"] = ask(f"actions/runs/{run['id']}/jobs", filter="latest", per_page=100)["jobs"]
-        # The name says what the pull request went into when it was tested.
-        need(any(job["name"] == "changes (main)" for job in run["jobs"]), f"Not tested for main: {run['html_url']}")
+        run["jobs"] = everything(f"actions/runs/{run['id']}/jobs", "jobs", filter="latest")
+        # The files are the same, so the workflow is too, and a run that is green as a whole can't lack one of its jobs.
+        # The name of the first job says what the pull request went into when it was tested.
+        green = {job["name"] for job in run["jobs"] if job["conclusion"] == "success"}
+        need({"changes (main)", "ci-ok"} <= green, f"Not tested for main, or not to the end: {run['html_url']}")
     return proofs, before, tree
 
 
@@ -67,10 +76,12 @@ def reason(group, proofs, before, tree):
             return f"[The pull request's run]({run['html_url']}) tested the same files (tree `{tree}`)."
     run = proofs[0]
     need(any(job["name"] == group and job["conclusion"] == "skipped" for job in run["jobs"]), f"The pull request didn't run {group}.")
-    green = [main for main in runs(before, "push") if main["conclusion"] == "success"]
-    need(green, "The pull request changed nothing for it, but main's run before isn't green.")
+    # A pull request can come from a branch that is called main as well, so its runs don't count here.
+    mains = [main for main in runs(before, "push", "schedule", "workflow_dispatch") if main["head_branch"] == "main"]
+    newest = max(mains, key=lambda main: main["run_number"], default=None)
+    need(newest and newest["conclusion"] == "success", "The pull request changed nothing for it, but main's run before isn't green.")
     return (f"[The pull request's run]({run['html_url']}) found no change for it (tree `{tree}`), "
-            f"and [main's run before]({green[0]['html_url']}) is green.")
+            f"and [main's run before]({newest['html_url']}) is green.")
 
 
 def attempt(step, *arguments):

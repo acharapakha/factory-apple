@@ -25,3 +25,12 @@ test("collecting what a failed test left has its own limit and decides nothing",
   }
   assert.match(collecting[1] ?? "", /\n {12}result\.xcresult\n/);
 });
+
+// Why: a step that may fail leaves its job green, whatever its exit code says.
+test("neither the tests on the phone nor the reading of their results may fail in silence", () => {
+  const ios = readFileSync(new URL("../.github/workflows/ios.yml", import.meta.url), "utf8");
+  const [head = "", ...steps] = (ios.split("\n  ui-tests:")[1]?.split(/\n {2}\w/)[0] ?? "").split(/\n {6}- /);
+  const deciding = steps.filter((step) => /xcodebuild test-without-building|--verify/.test(step));
+  assert.equal(deciding.length, 2);
+  for (const part of [head, ...deciding]) assert.doesNotMatch(part, /continue-on-error/);
+});

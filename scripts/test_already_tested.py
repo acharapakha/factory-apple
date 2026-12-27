@@ -15,7 +15,7 @@ RUNS = "actions/workflows/ci.yml/runs"
 
 
 def run(number, commit, event, **more):
-    return {"id": number, "head_sha": commit, "event": event, "path": ".github/workflows/ci.yml", "conclusion": "success",
+    return {"id": number, "run_number": number, "head_branch": "main" if event == "push" else "fix", "head_sha": commit, "event": event, "path": ".github/workflows/ci.yml", "conclusion": "success",
             "html_url": f"https://example.com/{number}", "repository": {"id": 1}, "head_repository": {"id": 1}, **more}
 
 
@@ -30,7 +30,7 @@ GREEN = {
     "compare/before...head": {"behind_by": 0},
     f"{RUNS} head": {"workflow_runs": [run(7, "head", "pull_request")]},
     f"{RUNS} before": {"workflow_runs": [run(5, "before", "push")]},
-    "actions/runs/7/jobs": {"jobs": [job("changes (main)"), job("mac", "skipped"), job("ios / build"), job("ios / ui-tests")]},
+    "actions/runs/7/jobs": {"jobs": [job("changes (main)"), job("mac", "skipped"), job("ios / build"), job("ios / ui-tests"), job("ci-ok")]},
 }
 
 
@@ -38,6 +38,9 @@ class AlreadyTested(unittest.TestCase):
     def decide(self, change=lambda answers: None):
         answers = copy.deepcopy(GREEN)
         change(answers)
+        for answer in answers.values():
+            for kind in {"jobs", "workflow_runs"} & answer.keys():
+                answer.setdefault("total_count", len(answer[kind]))
 
         class GitHub(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -88,6 +91,10 @@ class AlreadyTested(unittest.TestCase):
             "a fork that is gone": pull_request(head_repository=None),
             "a pull request into another branch": lambda answers: answers["actions/runs/7/jobs"]["jobs"][0].update(
                 name="changes (other)"),
+            "a run without its last job": lambda answers: answers["actions/runs/7/jobs"]["jobs"].pop(),
+            "a last job that was cancelled": lambda answers: answers["actions/runs/7/jobs"]["jobs"][-1].update(conclusion="cancelled"),
+            "more jobs than shown": lambda answers: answers["actions/runs/7/jobs"].update(total_count=101),
+            "more runs than shown": lambda answers: answers[f"{RUNS} head"].update(total_count=101),
             "no answer": lambda answers: answers.pop("actions/runs/7/jobs"),
         }
         for name, change in cases.items():
@@ -95,10 +102,23 @@ class AlreadyTested(unittest.TestCase):
                 self.assertEqual(self.decide(change)[0], ["mac=true", "ios=true"])
 
     def test_a_group_that_was_skipped_needs_a_green_main(self):
-        def red(answers):
-            answers[f"{RUNS} before"]["workflow_runs"][0]["conclusion"] = "failure"
+        def main(*found):
+            return lambda answers: answers[f"{RUNS} before"].update(workflow_runs=list(found))
 
-        self.assertEqual(self.decide(red)[0], ["mac=true", "ios=false"])
+        green, red = run(5, "before", "push"), run(6, "before", "push", conclusion="failure")
+        for name, change in {
+            "red": main(red),
+            "none": main(),
+            "red after green": main(green, red),
+            "a red weekly run after green": main(green, run(6, "before", "schedule", head_branch="main", conclusion="failure")),
+            "not over": main(green, run(6, "before", "push", conclusion=None)),
+            "green on another branch": main(run(5, "before", "push", head_branch="other")),
+            "green in a pull request from a branch called main": main(run(5, "before", "pull_request", head_branch="main")),
+            "more runs than shown": lambda answers: answers[f"{RUNS} before"].update(total_count=101),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.decide(change)[0], ["mac=true", "ios=false"])
+        self.assertEqual(self.decide(main(run(4, "before", "push", conclusion="failure"), green))[0], ["mac=false", "ios=false"])
         # A job that has another name now left no trace, so nobody knows what happened to it.
         self.assertEqual(self.decide(lambda answers: answers["actions/runs/7/jobs"]["jobs"].pop(1))[0], ["mac=true", "ios=false"])
 

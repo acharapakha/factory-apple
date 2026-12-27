@@ -100,18 +100,22 @@ def remove(udid):
 
 
 def verify(log):
-    """Each expected test has one final line of xcodebuild, and it says passed. xcodebuild's own exit code comes first."""
+    """Each expected test began and ended once in xcodebuild's own lines, and passed. Its exit code comes before this."""
     # Asking for the result bundle instead took more than two minutes on a busy CI machine.
-    if not re.search(r"^\*\* TEST (EXECUTE )?SUCCEEDED \*\*$", log, re.MULTILINE):
-        raise RuntimeError("The output doesn't say that the tests succeeded. Is it cut off?")
-    line = rf"^Test Case '-\[{bundle_name}\.(\w+) (\w+)\]' (passed|failed|skipped) \(\d+\.\d+ seconds\)\.$"
-    ends = [(name if found == suite else f"{found}.{name}", end) for found, name, end in re.findall(line, log, re.MULTILINE)]
+    banners = re.findall(r"^\*\* TEST .*\*\*$", log, re.MULTILINE)
+    if banners not in (["** TEST EXECUTE SUCCEEDED **"], ["** TEST SUCCEEDED **"]):
+        raise RuntimeError(f"The output must say once that the tests succeeded. Is it cut off? It says {banners}")
+    line = rf"^Test Case '-\[{bundle_name}\.(\w+) (\w+)\]' (?:(started)|(passed|failed|skipped) \(\d+\.\d+ seconds\))\.$"
+    lines = [(name if found == suite else f"{found}.{name}", end) for found, name, _, end in re.findall(line, log, re.MULTILINE)]
+    starts = [name for name, end in lines if not end]
+    ends = [(name, end) for name, end in lines if end]
     names = [name for name, _ in ends]
     problems = {
         "Missing tests": expected - set(names),
         "Not passed": {f"{name} {end}" for name, end in ends if end != "passed"},
         "Ended more than once": {name for name in names if names.count(name) > 1},
         "Unexpected tests": set(names) - expected,
+        "Not one start for each end": {name for name in starts + names if starts.count(name) != names.count(name)},
     }
     if any(problems.values()):
         raise RuntimeError("; ".join(f"{problem}: {sorted(tests)}" for problem, tests in problems.items() if tests))

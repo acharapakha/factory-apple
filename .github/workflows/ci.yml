@@ -50,7 +50,8 @@ jobs:
       - id: select
         env:
           EVENT: ${{ github.event_name }}
-          GITHUB_TOKEN: ${{ github.token }}
+          # Only already-tested.py asks GitHub.
+          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: |
           if [ "$EVENT" = push ]; then
             scripts/already-tested.py mac ios
@@ -68,7 +69,8 @@ jobs:
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
           if [ "$EVENT" = pull_request ]; then git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changed"; fi
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
-          job ios 'Mac/|FactoryKit/Tests/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
+          # The iPhone build also compiles the shared tests.
+          job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
 
   lint:
     runs-on: ubuntu-latest

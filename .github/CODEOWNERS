@@ -3,3 +3,6 @@
 /.github/** @acharapakha
 /contract/** @acharapakha
 /scripts/public-text.ts @acharapakha
+# These decide what CI runs and what counts as passed.
+/scripts/already-tested.py @acharapakha
+/check/iphone-check.py @acharapakha

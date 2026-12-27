@@ -1,5 +1,4 @@
 """Black-box runner tests. Both Xcode commands are stand-ins."""
-import itertools
 import os
 from pathlib import Path
 import subprocess
@@ -37,7 +36,9 @@ case "$step" in
         [[ $fault != missing ]] || continue
         if [[ $fault == failed || $fault == skipped ]]; then end=$fault; fi
       fi
-      echo "Test Case '-[${suite/ScreenChecks/UITests}.$suite $name]' $end (1.234 seconds)."
+      test="Test Case '-[${suite/ScreenChecks/UITests}.$suite $name]'"
+      echo "$test started."
+      echo "$test $end (1.234 seconds)."
     done
     echo "** TEST SUCCEEDED **" ;;
   *) exit 4 ;;
@@ -49,7 +50,11 @@ SUCCESS = "** TEST EXECUTE SUCCEEDED **"
 
 
 def line(name, end="passed", suite="PhoneScreenChecks"):
-    return f"Test Case '-[PhoneUITests.{suite} {name}]' {end} (12.345 seconds)."
+    return f"Test Case '-[PhoneUITests.{suite} {name}]' {end}{'' if end == 'started' else ' (12.345 seconds)'}."
+
+
+def ran(*names):
+    return [line(name, end) for name in names for end in ("started", "passed")]
 
 
 class RunnerTests(unittest.TestCase):
@@ -101,8 +106,7 @@ class RunnerTests(unittest.TestCase):
             return result.stderr
 
     def test_output_of_another_run(self):
-        started = [f"Test Case '-[PhoneUITests.PhoneScreenChecks {name}]' started." for name in APP]
-        good = [*itertools.chain(*zip(started, map(line, APP))), SUCCESS]
+        good = [*ran(*APP), SUCCESS]
         self.assertEqual(self.read(good), "")
         without = [text for text in good if text != line("testCode")]
         for case, lines, message in (
@@ -115,6 +119,11 @@ class RunnerTests(unittest.TestCase):
             ("another suite", [line("testCode", suite="Others"), *good], "Unexpected tests: ['Others.testCode']"),
             ("empty", [], "cut off"),
             ("cut off", good[:-1], "cut off"),
+            ("failed after all", [*good, "** TEST EXECUTE FAILED **"], "FAILED"),
+            ("succeeded twice", [*good, SUCCESS], "must say once"),
+            ("began again and didn't end", [*good, line("testCode", "started")], "Not one start for each end: ['testCode']"),
+            ("an unknown test that didn't end", [line("testNew", "started"), *good], "Not one start for each end: ['testNew']"),
+            ("ended without a start", [text for text in good if text != line("testCode", "started")], "Not one start for each end"),
             ("without a test", [SUCCESS], "Missing tests"),
             ("written by the app", [*without, f"2026-01-01 App[1:2] {line('testCode')}"], "Missing tests: ['testCode']"),
             ("quoted by the app", [*without, f"{line('testCode')} said the app"], "Missing tests: ['testCode']"),
@@ -124,8 +133,8 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn(message, self.read(lines))
 
     def test_each_half_answers_for_its_own(self):
-        code = [line("testCode"), SUCCESS]
-        others = [*(line(name) for name in APP if name != "testCode"), SUCCESS]
+        code = [*ran("testCode"), SUCCESS]
+        others = [*ran(*(name for name in APP if name != "testCode")), SUCCESS]
         self.assertEqual(self.read(code, "--only", "Code"), "")
         self.assertEqual(self.read(others, "--without", "Code"), "")
         self.assertIn("Missing tests: ['testCode']", self.read(others, "--only", "Code"))
