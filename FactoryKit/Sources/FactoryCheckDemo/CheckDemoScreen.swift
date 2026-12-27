@@ -32,17 +32,23 @@ public enum DemoStep: Sendable, Equatable {
   case type(id: String, text: String)
   case choose(container: String, option: String)
   case press(id: String)
-  case expectText(String)
+  case expectText(id: String, text: String)
 
   public static let walk: [DemoStep] = [
     .type(id: "demo.note", text: "Release candidate ready"),
     .choose(container: "demo.priority", option: "High"),
     .press(id: "demo.submit"),
-    .expectText("Recorded: High — Release candidate ready"),
+    .expectText(id: "demo.status", text: "Recorded: High — Release candidate ready"),
   ]
 }
 
 public struct CheckDemoScreen: View {
+  /// What every variant of the screen must show; an audit says nothing about what is not there.
+  public static let requiredIDs: Set<String> = [
+    "demo.heading", "demo.note", "demo.priority.low", "demo.priority.normal", "demo.priority.high",
+    "demo.submit", "demo.status", "demo.refWithHelp",
+  ]
+
   public let theme: DemoTheme
   public let textSize: DemoTextSize
   public let faults: Set<DemoFault>
@@ -80,7 +86,7 @@ public struct CheckDemoScreen: View {
 
   public var body: some View {
     #if os(iOS)
-    let v = ScrollView { content.padding(16) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
+    let v = ScrollView { content.padding(16) }.scrollDismissesKeyboard(.immediately).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
     if textSize == .largest { v.dynamicTypeSize(.accessibility5 ... .accessibility5) } else { v }
     #else
     content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)

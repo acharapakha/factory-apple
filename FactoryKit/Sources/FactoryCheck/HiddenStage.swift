@@ -60,19 +60,17 @@ public final class HiddenStage {
   let host: NSWindow
   let state: StageState
   private let layoutStore = LayoutStore()
+  private var closed = false
   public var textLayouts: [TextLayoutBox] { layoutStore.boxes }
-  private static var bootstrapped = false
+  private static var open = 0
+  private static var prior: (policy: NSApplication.ActivationPolicy, enhanced: Bool)?
+  private static let enhancedKey = "AXEnhancedUserInterface" as NSString
 
   public init<Content: View>(
     size: CGSize = CGSize(width: 720, height: 560), theme: DemoTheme = .light, textSize: DemoTextSize = .normal,
     @ViewBuilder content: @escaping @MainActor (DemoTheme, DemoTextSize) -> Content
   ) {
-    if !Self.bootstrapped {
-      Self.bootstrapped = true
-      NSApplication.shared.setActivationPolicy(.prohibited)
-      NSApplication.shared.finishLaunching()
-      _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true as NSNumber, with: "AXEnhancedUserInterface" as NSString)
-    }
+    Self.enter()
     let state = StageState(theme: theme, textSize: textSize); self.state = state
     self.host = HiddenWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     host.isReleasedWhenClosed = false
@@ -81,11 +79,41 @@ public final class HiddenStage {
     vc.sizingOptions = []; host.contentViewController = vc; host.setContentSize(size); settle(0.12)
   }
 
-  public func close() { host.close() }
+  /// Every stage must be closed: the last one gives the test host its own settings back.
+  public func close() {
+    guard !closed else { return }
+    closed = true; host.close(); Self.leave()
+  }
+
+  private static func enter() {
+    let app = NSApplication.shared
+    if open == 0 {
+      prior = (app.activationPolicy(), enhancedUserInterface)
+      app.setActivationPolicy(.prohibited)
+      app.finishLaunching()
+      setEnhancedUserInterface(true)
+    }
+    open += 1
+  }
+  private static func leave() {
+    open -= 1
+    guard open == 0, let was = prior else { return }
+    setEnhancedUserInterface(was.enhanced)
+    NSApplication.shared.setActivationPolicy(was.policy)
+  }
+  private static var enhancedUserInterface: Bool {
+    (NSApplication.shared.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: enhancedKey)?.takeUnretainedValue() as? NSNumber)?.boolValue ?? false
+  }
+  private static func setEnhancedUserInterface(_ on: Bool) {
+    _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: on as NSNumber, with: enhancedKey)
+  }
   public func setTheme(_ theme: DemoTheme) { state.theme = theme; host.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua); settle(0.10) }
   public func setTextSize(_ textSize: DemoTextSize) { state.textSize = textSize; settle(0.10) }
   public func settle(_ seconds: Double = 0.08) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)); host.contentView?.layoutSubtreeIfNeeded() }
-  public func renderBitmap() throws -> NSBitmapImageRep {
+  public func renderBitmap(hidingCaret: Bool = false) throws -> NSBitmapImageRep {
+    let editor = hidingCaret ? host.firstResponder as? NSTextView : nil, caret = editor?.insertionPointColor
+    editor?.insertionPointColor = .clear
+    defer { if let caret { editor?.insertionPointColor = caret } }
     host.appearance = NSAppearance(named: state.theme == .dark ? .darkAqua : .aqua); settle(0.06)
     guard let view = host.contentView, let raw = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw StageError.failed("Could not create bitmap") }
     view.cacheDisplay(in: view.bounds, to: raw)
@@ -170,11 +198,11 @@ public final class HiddenStage {
     throw StageError.failed("Option '\(option)' not found inside '\(id)'")
   }
 
-  public func expectText(_ text: String, timeout: Double = 1.5) throws {
+  public func expectText(_ text: String, on id: String, timeout: Double = 1.5) throws {
     let deadline = Date().addingTimeInterval(min(5.0, max(0.05, timeout)))
     while true {
-      if nodes().contains(where: { $0.value.contains(text) || $0.name.contains(text) }) { return }
-      if Date() >= deadline { throw StageError.failed("Expected text not found: \(text)") }
+      if nodes().contains(where: { $0.id == id && ($0.value == text || $0.name == text) }) { return }
+      if Date() >= deadline { throw StageError.failed("Expected text not found on \(id): \(text)") }
       settle(0.06)
     }
   }
@@ -185,7 +213,7 @@ public final class HiddenStage {
       case .type(let id, let text): try type(text, into: id)
       case .choose(let container, let option): try choose(container: container, option: option)
       case .press(let id): try press(id: id)
-      case .expectText(let text): try expectText(text)
+      case .expectText(let id, let text): try expectText(text, on: id)
       }
     }
   }

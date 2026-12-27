@@ -23,7 +23,7 @@ public enum ScreenAudit {
     guard let view = stage.host.contentView else {
       return (0, [AuditFinding(kind: .nothingChecked, element: "window", detail: "No content view")])
     }
-    let bitmap = try stage.renderBitmap(), nodes = stage.nodes(), bounds = view.bounds, allowed = bounds.insetBy(dx: -0.5, dy: -0.5)
+    let bitmap = try stage.renderBitmap(hidingCaret: true), nodes = stage.nodes(), bounds = view.bounds, allowed = bounds.insetBy(dx: -0.5, dy: -0.5)
     var findings: [AuditFinding] = []; var checked = 0
 
     for node in nodes {
@@ -62,19 +62,17 @@ public enum ScreenAudit {
       let clipped = viewRect.intersection(bounds)
       guard clipped.width >= 3, clipped.height >= 3 else { continue }
       checked += 1
-      if let ratio = measureContrast(in: clipped, bitmap: bitmap, view: view), ratio < minContrast {
-        findings.append(AuditFinding(kind: .lowContrast, element: tag, detail: String(format: "%.2f:1 < 4.5:1", ratio)))
-      }
+      findings += contrastFindings(in: clipped, element: tag, bitmap: bitmap, view: view)
     }
 
     for node in nodes where (node.role == "AXTextField" || node.role == "AXTextArea") && node.enabled {
       guard !node.value.isEmpty || !node.placeholder.isEmpty, let frame = node.frame else { continue }
-      let inner = frame.intersection(bounds).insetBy(dx: 6, dy: 5)
-      guard inner.width >= 4, inner.height >= 4 else { continue }
+      let text = textRegion(of: node, frame: frame, in: view)
+      let visible = text.intersection(bounds).intersection(node.scrollBounds ?? bounds)
+      // Text out of view has nothing to measure; a field without any room for its text is a finding.
+      if visible.isEmpty && !text.isEmpty { continue }
       checked += 1
-      if let ratio = measureContrast(in: inner, bitmap: bitmap, view: view), ratio < minContrast {
-        findings.append(AuditFinding(kind: .lowContrast, element: node.tag, detail: String(format: "field %.2f:1 < 4.5:1", ratio)))
-      }
+      findings += contrastFindings(in: visible, element: node.tag, bitmap: bitmap, view: view)
     }
 
     if checked == 0 { findings.append(AuditFinding(kind: .nothingChecked, element: "window", detail: "Audit checked zero elements")) }
@@ -89,8 +87,25 @@ public enum ScreenAudit {
       ?? nodes.filter { !$0.id.isEmpty && $0.frame?.intersects(rect) == true }.min { area($0.frame) < area($1.frame) }
   }
 
+  private static func contrastFindings(in rect: CGRect, element: String, bitmap: NSBitmapImageRep, view: NSView) -> [AuditFinding] {
+    guard let ratio = measureContrast(in: rect, bitmap: bitmap, view: view) else {
+      return [AuditFinding(kind: .lowContrast, element: element, detail: "Text could not be measured")]
+    }
+    return ratio < minContrast ? [AuditFinding(kind: .lowContrast, element: element, detail: String(format: "%.2f:1 < 4.5:1", ratio))] : []
+  }
+
+  /// Only the text of a field, so that a border or an icon laid over its empty end cannot count as text.
+  private static func textRegion(of node: StageNode, frame: CGRect, in view: NSView) -> CGRect {
+    guard let field = (node.element as? NSTextField) ?? ((node.element as? NSCell)?.controlView as? NSTextField), let cell = field.cell else { return frame }
+    var rect = cell.drawingRect(forBounds: field.bounds)
+    if [.left, .natural].contains(field.alignment), field.userInterfaceLayoutDirection == .leftToRight {
+      rect.size.width = min(rect.width, cell.cellSize(forBounds: field.bounds).width)
+    }
+    return field.convert(rect, to: view)
+  }
+
   private static func measureContrast(in rect: CGRect, bitmap: NSBitmapImageRep, view: NSView) -> Double? {
-    let b = view.bounds; guard b.width > 0, b.height > 0 else { return nil }
+    let b = view.bounds; guard !rect.isEmpty, b.width > 0, b.height > 0 else { return nil }
     let sx = Double(bitmap.pixelsWide) / Double(b.width), sy = Double(bitmap.pixelsHigh) / Double(b.height)
     let x0 = max(0, Int((Double(rect.minX) * sx).rounded(.down))), x1 = min(bitmap.pixelsWide, Int((Double(rect.maxX) * sx).rounded(.up)))
     let y0 = max(0, Int(((view.isFlipped ? Double(rect.minY) : Double(b.height - rect.maxY)) * sy).rounded(.down)))
