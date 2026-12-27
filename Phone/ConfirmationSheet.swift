@@ -59,6 +59,10 @@ struct ConfirmationSheet: View {
             Button("Ask again") { desk.confirm(active.what, about: active.subject) }.buttonStyle(PhoneButtonStyle(.secondary))
           }
         }
+        // The field comes below all that was read, so under this bar.
+        .onChange(of: asksForCode(active), initial: true) { _, asks in
+          if asks { withAnimation { scroll.scrollTo(PhoneField.place, anchor: .bottom) } }
+        }
       }
       .onChange(of: reading.isWhole, initial: true) { if reading.isWhole { desk.hasShownAll(id) } }
       .onChange(of: words) { if active.readiness == .ready(needsCode: true) { words = Self.code(words) } }
@@ -68,6 +72,8 @@ struct ConfirmationSheet: View {
     }
   }
 
+  /// The keyboard would cover what has to be read first.
+  private func asksForCode(_ active: Confirmation) -> Bool { active.isRead && active.readiness == .ready(needsCode: true) }
   private var isChecking: Bool { desk.confirmationStatus == .checking }
   private func isAsking(_ active: Confirmation) -> Bool {
     if case .approval(let id) = active.subject, desk.approval(id)?.card.isAsking == true { return true }
@@ -137,8 +143,7 @@ struct ConfirmationSheet: View {
         FactoryBanner(tone: .attention, title: "Only before shipping begins", message: ApprovalPresentation.withdrawConsequence)
       default:
         approvalFacts(lines, canTakeBack: desk.command(active.subject)?.offers(.withdraw) ?? false)
-        // The keyboard would cover what has to be read first.
-        if active.isRead, active.readiness == .ready(needsCode: true) {
+        if asksForCode(active) {
           PhoneField(label: "One-time authenticator code", prompt: "6-digit code", text: $words, isSecure: true)
         }
       }

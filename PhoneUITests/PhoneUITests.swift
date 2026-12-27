@@ -44,6 +44,8 @@ nonisolated final class PhoneUITests: XCTestCase {
       .matching(NSPredicate(format: "label CONTAINS 'method: squash'")).firstMatch
     XCTAssertTrue(merge.exists)
     code.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+    checkCodeIsInSight(app, "largest text with the keyboard")
     code.typeText("6529317")
     // Why: the keyboard covered the button, and a seventh digit went out with the code.
     let confirm = app.buttons["Confirm approval"]
@@ -121,6 +123,8 @@ nonisolated final class PhoneUITests: XCTestCase {
     let code = app.secureTextFields.firstMatch
     for _ in 0..<6 where !(code.exists && code.isHittable) { app.swipeUp() }
     tap(code)
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+    checkCodeIsInSight(app, "normal text with the keyboard")
     code.typeText("111111")
     tap(confirm)
     let ok = app.buttons["OK"]

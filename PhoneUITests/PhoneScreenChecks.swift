@@ -56,6 +56,8 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       picture.name = "\(screen.name)-\(theme)-\(isLargest ? "largest" : "normal")"
       picture.lifetime = .deleteOnSuccess
       add(picture)
+      // Before the audit, which scrolls the page.
+      if screen.name == "code" { checkCodeIsInSight(app, picture.name ?? "") }
       let (checked, findings) = try PhoneAudit.audit(app, required: screen.texts, controls: screen.controls, isLargest: isLargest)
       XCTAssertGreaterThan(checked, 3)
       XCTAssertEqual(findings.filter { !Self.isAccepted($0, on: screen.name) }, [], picture.name ?? "")
@@ -75,5 +77,18 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         && ["Ready: ", "Waiting: ", "In progress: ", "Needs you ("].contains { finding.element.hasPrefix($0) }
     default: false
     }
+  }
+}
+
+extension XCTestCase {
+  /// The box to fill in stands whole between the bars. Why: it came up under the lower one, and nothing led to it.
+  @MainActor func checkCodeIsInSight(_ app: XCUIApplication, _ look: String) {
+    let code = app.secureTextFields.firstMatch, confirm = app.buttons["Confirm approval"], top = app.navigationBars["Confirm approval"]
+    let padding: CGFloat = 12
+    func isInSight() -> Bool {
+      code.frame.maxY + padding <= confirm.frame.minY - padding + 1 && code.frame.minY - padding >= top.frame.maxY - 1
+    }
+    for _ in 0..<10 where !isInSight() { _ = code.waitForNonExistence(timeout: 0.3) }
+    XCTAssertTrue(isInSight() && code.isHittable, "\(look): code \(code.frame), bars \(top.frame), \(confirm.frame)")
   }
 }
