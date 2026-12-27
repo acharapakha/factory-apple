@@ -7,12 +7,7 @@ import Synchronization
 final class SavedCommands: Sendable {
   /// Only this connection can write through this store. Sign-out and a late answer cannot pass each other.
   private let closed = Mutex(false)
-  func close(_ clean: () throws -> Void) rethrows {
-    try closed.withLock {
-      try clean()
-      $0 = true
-    }
-  }
+  func close() { closed.withLock { $0 = true } }
   private func change(_ write: () throws -> Void) throws {
     try closed.withLock {
       guard !$0 else { throw SourceProblem.signedOut }
@@ -74,7 +69,6 @@ final class SavedCommands: Sendable {
   private let own: URL
   private let login: String
 
-  private init(root: URL, own: URL, login: String) { (self.root, self.own, self.login) = (root, own, login) }
   /// A login is a long random text, so its digest tells nothing about it.
   init(in root: URL, factory: URL, project: String, login: String) {
     self.root = root
@@ -88,11 +82,11 @@ final class SavedCommands: Sendable {
 
   /// It throws when the files can't be read now, because then a command may wait unseen.
   func all() throws -> Found {
-    guard try root.exists(), try own.exists() else { return Found() }
+    guard try own.isFolder() else { return Found() }
     var found = Found()
     let files = try FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)
     var notes: [Note] = []
-    for file in files where file.pathExtension == "json" {
+    for file in files where try file.pathExtension == "json" && !file.isFolder() {
       let data = try Data(contentsOf: file)
       if let note = try? JSONDecoder().decode(Note.self, from: data), note.command != nil, self.file(note.id) == file.lastPathComponent {
         notes.append(note)
@@ -141,12 +135,15 @@ final class SavedCommands: Sendable {
     try handle.synchronize()
   }
   func remove(_ command: FactoryCommand) throws { try change { try Self.remove(own.appending(path: file(command.id))) } }
-  /// What the login with this mark has sent, to every project.
+  /// What the login with this mark has sent, to every project. A write that was cut off leaves a note under another name.
   static func removeAll(of mark: String, in root: URL) throws {
-    guard try root.exists() else { return }
-    for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-      let saved = SavedCommands(root: root, own: folder, login: mark)
-      for command in try saved.all().own { try saved.remove(command) }
+    guard try root.isFolder() else { return }
+    let files = FileManager.default
+    for folder in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) where try folder.isFolder() {
+      for file in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where try !file.isFolder() {
+        guard let data = file.pathExtension == "json" ? try Data(contentsOf: file) : try? Data(contentsOf: file) else { continue }
+        if (try? JSONDecoder().decode(Note.self, from: data))?.login == mark { try remove(file) }
+      }
     }
   }
 
@@ -157,8 +154,11 @@ final class SavedCommands: Sendable {
 }
 
 extension URL {
-  /// Unlike `fileExists`, it doesn't take a folder that can't be looked at for one that isn't there.
-  fileprivate func exists() throws -> Bool {
-    do { return try checkResourceIsReachable() } catch CocoaError.fileReadNoSuchFile { return false }
+  /// The system puts files of its own anywhere. Unlike `fileExists` alone, this doesn't take a folder that can't be looked
+  /// at for one that isn't there.
+  fileprivate func isFolder() throws -> Bool {
+    do { guard try checkResourceIsReachable() else { return false } } catch CocoaError.fileReadNoSuchFile { return false }
+    var isFolder: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue
   }
 }
