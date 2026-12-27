@@ -34,9 +34,19 @@ jobs:
       # they are compiled only for the tests, and would be gone without a word.
       - run: |
           set -o pipefail
+          mkdir "$FACTORY_PICTURES"
           swift test --package-path Mac --scratch-path .build/Mac 2>&1 | tee "$RUNNER_TEMP/mac-tests.log"
           grep -q 'Suite ScreenChecks passed' "$RUNNER_TEMP/mac-tests.log"
+        env:
+          FACTORY_PICTURES: ${{ github.workspace }}/pictures
         timeout-minutes: 11
+      # What the checks saw, for a finding that no other machine shows.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-pictures
+          path: pictures
+          retention-days: 3
 
   shared-tests:
     # The Swift code that the Mac and the iPhone app share.
