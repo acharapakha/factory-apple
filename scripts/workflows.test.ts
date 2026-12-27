@@ -11,3 +11,17 @@ for (const job of ["ui-tests", "behavior-tests"])
     assert.ok(steps.length >= 2);
     assert.ok(steps.reduce((sum, minutes) => sum + minutes) < limit);
   });
+
+// Why: what is kept for a failure must not hold a red job up or stand in front of the first error, and a green job needs none.
+test("collecting what a failed test left has its own limit and decides nothing", () => {
+  const ios = readFileSync(new URL("../.github/workflows/ios.yml", import.meta.url), "utf8");
+  const steps = (ios.split("\n  ui-tests:")[1]?.split(/\n {2}\w/)[0] ?? "").split(/\n {6}- /);
+  const collecting = steps.filter((step) => /machine\.txt/.test(step));
+  assert.equal(collecting.length, 2);
+  for (const step of collecting) {
+    assert.match(step, /\bif: failure\(\)/);
+    assert.match(step, /\n {8}continue-on-error: true/);
+    assert.match(step, /\n {8}timeout-minutes: \d/);
+  }
+  assert.match(collecting[1] ?? "", /\n {12}result\.xcresult\n/);
+});

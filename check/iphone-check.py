@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -16,7 +17,7 @@ here = Path(__file__).resolve().parent
 arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("screens", nargs="?", choices=("demo", "app"), default="demo",
                        help="the demo, which proves that the checks find what is planted, or the real screens of the app")
-arguments.add_argument("--verify", metavar="BUNDLE", help="only read whether all checks passed in this result of a test run")
+arguments.add_argument("--verify", metavar="LOG", help="only read whether all checks passed in what xcodebuild wrote about a run")
 part = arguments.add_mutually_exclusive_group()
 part.add_argument("--only", nargs="+", metavar="SCREEN", help="the run had only the checks of these screens")
 part.add_argument("--without", nargs="+", metavar="SCREEN", help="the run had the checks of all but these screens")
@@ -98,25 +99,28 @@ def remove(udid):
         raise RuntimeError(f"Simulator left behind: {name} {left}")
 
 
-def verify(bundle):
-    """Every expected test must be there and have passed. What else a run did is for its own exit code to say."""
-    nodes = json.loads(run("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))["testNodes"]
-    passed = set()
-    while nodes:
-        node = nodes.pop()
-        nodes.extend(node.get("children", []))
-        for node in node.get("children", []) if node["name"] == suite and node["nodeType"] == "Test Suite" else []:
-            if node.get("result") != "Passed":  # Also a skipped test proves nothing.
-                raise RuntimeError(f"{node['name']}: {node.get('result')}, see {bundle}")
-            passed.add(node["name"].removesuffix("()"))
-    if expected - passed:
-        raise RuntimeError(f"Missing tests: {sorted(expected - passed)}")
-    print(f"Passed {len(passed)} tests with zero skips")
+def verify(log):
+    """Each expected test has one final line of xcodebuild, and it says passed. xcodebuild's own exit code comes first."""
+    # Asking for the result bundle instead took more than two minutes on a busy CI machine.
+    if not re.search(r"^\*\* TEST (EXECUTE )?SUCCEEDED \*\*$", log, re.MULTILINE):
+        raise RuntimeError("The output doesn't say that the tests succeeded. Is it cut off?")
+    line = rf"^Test Case '-\[{bundle_name}\.(\w+) (\w+)\]' (passed|failed|skipped) \(\d+\.\d+ seconds\)\.$"
+    ends = [(name if found == suite else f"{found}.{name}", end) for found, name, end in re.findall(line, log, re.MULTILINE)]
+    names = [name for name, _ in ends]
+    problems = {
+        "Missing tests": expected - set(names),
+        "Not passed": {f"{name} {end}" for name, end in ends if end != "passed"},
+        "Ended more than once": {name for name in names if names.count(name) > 1},
+        "Unexpected tests": set(names) - expected,
+    }
+    if any(problems.values()):
+        raise RuntimeError("; ".join(f"{problem}: {sorted(tests)}" for problem, tests in problems.items() if tests))
+    print(f"Passed {len(names)} tests with zero skips")
 
 
 def main():
     if arguments.verify:
-        return verify(arguments.verify)
+        return verify(Path(arguments.verify).read_text(errors="replace"))
     build = Path(os.getenv("FACTORY_CHECK_DERIVED_DATA", folder / "DerivedData"))
     action = "test-without-building" if os.getenv("FACTORY_CHECK_NO_BUILD") == "1" else "test"
     bundle = build / f"{name}.xcresult"
@@ -133,12 +137,12 @@ def main():
         print(f"Created {name} ({udid}), results in {bundle}", flush=True)
         run("xcrun", "simctl", "boot", udid)
         run("xcrun", "simctl", "bootstatus", udid, "-b")
-        run("xcodebuild", action, "-project", folder / f"{project}.xcodeproj", "-scheme", scheme, "-jobs", "4",
-            "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", build,
-            "-resultBundlePath", bundle, "-parallel-testing-enabled", "NO",
-            "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "300",
-            f"-only-testing:{bundle_name}/{suite}", "CODE_SIGNING_ALLOWED=NO")
-        verify(bundle)
+        log = run("xcodebuild", action, "-project", folder / f"{project}.xcodeproj", "-scheme", scheme, "-jobs", "4",
+                  "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", build,
+                  "-resultBundlePath", bundle, "-parallel-testing-enabled", "NO",
+                  "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "300",
+                  f"-only-testing:{bundle_name}/{suite}", "CODE_SIGNING_ALLOWED=NO")
+        verify(log)
     finally:
         remove(udid)
 

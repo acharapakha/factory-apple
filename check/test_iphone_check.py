@@ -1,4 +1,5 @@
 """Black-box runner tests. Both Xcode commands are stand-ins."""
+import itertools
 import os
 from pathlib import Path
 import subprocess
@@ -10,7 +11,6 @@ TOOLS = r'''#!/bin/bash
 set -eu
 step=$2
 if [[ $1 == test ]]; then step=build; fi
-if [[ $1 == xcresulttool ]]; then step=$4; fi
 if [[ $step == create && $fault == create ]]; then (sleep 1; echo "$3" > device) & fi
 echo "$step" >> calls
 if [[ $step == create ]]; then echo "$3" > device; fi
@@ -29,30 +29,27 @@ case "$step" in
     echo ']}}' ;;
   build)
     [[ $fault != signal ]] || kill -TERM "$PPID"
-    echo "Executed 1 test, with 0 failures" ;;
-  tests)
-    if [[ $fault == app ]]; then
-      echo '{"testNodes":[{"nodeType":"Test Suite","name":"Other","children":['
-      echo '{"nodeType":"Test Case","name":"needsAFactory()","result":"Skipped"}]},'
-      echo '{"nodeType":"Test Suite","name":"PhoneScreenChecks","children":['
-      for name in Queue Board Item Request Decision SignIn Start Approval; do
-        printf '{"nodeType":"Test Case","name":"test%s()","result":"Passed"},' "$name"
-      done
-      echo '{"nodeType":"Test Case","name":"testCode()","result":"Passed"}]}]}'
-      exit
-    fi
-    echo '{"testNodes":[{"nodeType":"Test Suite","name":"DemoPhoneUITests","children":['
-    echo '{"nodeType":"Test Case","name":"testEachPlantedFaultAlone()","result":"Passed"}'
-    if [[ $fault != missing ]]; then
-      echo ',{"nodeType":"Test Case","name":"testCleanScreenAcrossThemesTextSizesAndWalk()","result":"Passed"}'
-      result=Passed
-      if [[ $fault == Failed || $fault == Skipped ]]; then result=$fault; fi
-      printf ',{"nodeType":"Test Case","name":"testAllFiveFaultsTogether()","result":"%s"}' "$result"
-    fi
-    echo ']}]}' ;;
+    suite=DemoPhoneUITests names="testEachPlantedFaultAlone testCleanScreenAcrossThemesTextSizesAndWalk testAllFiveFaultsTogether"
+    if [[ $fault == app ]]; then suite=PhoneScreenChecks names=$app; fi
+    for name in $names; do
+      end=passed
+      if [[ $name == testAllFiveFaultsTogether ]]; then
+        [[ $fault != missing ]] || continue
+        if [[ $fault == failed || $fault == skipped ]]; then end=$fault; fi
+      fi
+      echo "Test Case '-[${suite/ScreenChecks/UITests}.$suite $name]' $end (1.234 seconds)."
+    done
+    echo "** TEST SUCCEEDED **" ;;
   *) exit 4 ;;
 esac
 '''
+
+APP = [f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code")]
+SUCCESS = "** TEST EXECUTE SUCCEEDED **"
+
+
+def line(name, end="passed", suite="PhoneScreenChecks"):
+    return f"Test Case '-[PhoneUITests.{suite} {name}]' {end} (12.345 seconds)."
 
 
 class RunnerTests(unittest.TestCase):
@@ -65,12 +62,9 @@ class RunnerTests(unittest.TestCase):
             result = subprocess.run([RUNNER, *arguments], cwd=folder, timeout=30, capture_output=True, text=True,
                                     env=dict(os.environ, PATH=folder + ":" + os.environ["PATH"],
                                              FACTORY_CHECK_TIMEOUT="4", FACTORY_CHECK_SIM_TYPE="phone",
-                                             FACTORY_CHECK_NO_BUILD="0", fault=fault))
+                                             FACTORY_CHECK_NO_BUILD="0", fault=fault, app=" ".join(APP)))
             self.assertEqual(result.returncode == 0, passes or not fault, result)
             calls = Path(folder, "calls").read_text().splitlines()
-            if "--verify" in arguments:
-                self.assertEqual(calls, ["tests"])
-                return result.stderr
             self.assertIn("delete", calls)
             if fault not in ("delete", "retained", "rejected"):
                 self.assertEqual(Path(folder, "device").read_text(), "")
@@ -90,19 +84,67 @@ class RunnerTests(unittest.TestCase):
         self.check_run()
         # A shutdown that hangs costs time only: the simulator is deleted all the same.
         self.assertIn("Timed out", self.check_run("shutdown", passes=True))
-        for fault, message in (("missing", "Missing tests"), ("Skipped", "Skipped"), ("Failed", "Failed")):
+        for fault, message in (("missing", "Missing tests"), ("skipped", "skipped"), ("failed", "failed")):
             with self.subTest(fault=fault):
                 self.assertIn(message, self.check_run(fault))
 
-    def test_app_and_result_of_another_run(self):
+    def test_the_app(self):
         self.check_run("app", passes=True, arguments=["app"])
-        # What was skipped elsewhere is no matter, but the checks of the app must be there.
-        self.check_run("app", passes=True, arguments=["app", "--verify", "bundle"])
-        self.assertIn("Missing tests", self.check_run("missing", arguments=["app", "--verify", "bundle"]))
-        # CI divides the checks between two runs. Each answers for its own.
-        verify = ["app", "--verify", "bundle"]
-        self.assertIn("Missing tests: ['testCode']", self.check_run("missing", arguments=[*verify, "--only", "Code"]))
-        self.assertNotIn("testCode", self.check_run("missing", arguments=[*verify, "--without", "Code"]))
+
+    def read(self, lines, *arguments):
+        """What is wrong with the output of a run that is over, or nothing."""
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder, "log")
+            log.write_text("".join(f"{line}\n" for line in lines))
+            result = subprocess.run([RUNNER, "app", "--verify", log, *arguments], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode == 0, not result.stderr, result)
+            return result.stderr
+
+    def test_output_of_another_run(self):
+        started = [f"Test Case '-[PhoneUITests.PhoneScreenChecks {name}]' started." for name in APP]
+        good = [*itertools.chain(*zip(started, map(line, APP))), SUCCESS]
+        self.assertEqual(self.read(good), "")
+        without = [text for text in good if text != line("testCode")]
+        for case, lines, message in (
+            ("missing", without, "Missing tests: ['testCode']"),
+            ("skipped", [*without, line("testCode", "skipped")], "Not passed: ['testCode skipped']"),
+            ("failed", [*without, line("testCode", "failed")], "Not passed: ['testCode failed']"),
+            ("passed on a retry", [line("testCode", "failed"), *good], "Ended more than once: ['testCode']"),
+            ("passed twice", [line("testCode"), *good], "Ended more than once: ['testCode']"),
+            ("unknown", [line("testNew"), *good], "Unexpected tests: ['testNew']"),
+            ("another suite", [line("testCode", suite="Others"), *good], "Unexpected tests: ['Others.testCode']"),
+            ("empty", [], "cut off"),
+            ("cut off", good[:-1], "cut off"),
+            ("without a test", [SUCCESS], "Missing tests"),
+            ("written by the app", [*without, f"2026-01-01 App[1:2] {line('testCode')}"], "Missing tests: ['testCode']"),
+            ("quoted by the app", [*without, f"{line('testCode')} said the app"], "Missing tests: ['testCode']"),
+            ("an end written by the app", [*good[:-1], f"App: {SUCCESS}"], "cut off"),
+        ):
+            with self.subTest(case):
+                self.assertIn(message, self.read(lines))
+
+    def test_each_half_answers_for_its_own(self):
+        code = [line("testCode"), SUCCESS]
+        others = [*(line(name) for name in APP if name != "testCode"), SUCCESS]
+        self.assertEqual(self.read(code, "--only", "Code"), "")
+        self.assertEqual(self.read(others, "--without", "Code"), "")
+        self.assertIn("Missing tests: ['testCode']", self.read(others, "--only", "Code"))
+        self.assertIn("Unexpected tests: ['testCode']", self.read(code, "--without", "Code"))
+
+    def test_the_exit_code_of_xcodebuild_decides_in_ci(self):
+        """The step of the workflow itself, with lines that all say passed."""
+        workflow = RUNNER.parents[1].joinpath(".github/workflows/ios.yml").read_text()
+        step = workflow.split("- name: Tap through the app\n")[1].split("        run: |\n")[1].split("        env:\n")[0]
+        for code in (0, 65):
+            with self.subTest(code), tempfile.TemporaryDirectory() as folder:
+                tool = Path(folder, "xcodebuild")
+                tool.write_text(f"#!/bin/bash\necho \"{line('testCode')}\"\necho '{SUCCESS}'\nexit {code}\n")
+                tool.chmod(0o700)
+                result = subprocess.run(["bash", "-e", "-c", step.replace("${{ matrix.tests }}", "")], cwd=folder, timeout=30,
+                                        capture_output=True, text=True, env=dict(
+                                            os.environ, PATH=folder + ":" + os.environ["PATH"], PHONE="phone", XCODE_NOTES="^note$"))
+                self.assertEqual(result.returncode, code, result)
+                self.assertEqual(Path(folder, "xcodebuild.log").read_text().splitlines(), [line("testCode"), SUCCESS])
 
 
 if __name__ == "__main__":
