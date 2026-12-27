@@ -105,6 +105,13 @@
           #expect(
             try ScreenAudit.audit(stage: stage, controls: shown.required.controls).findings == [], "filled \(theme) \(text)")
         }
+        if shown == .projects, height > 780 {
+          // Whoever sends the form too early is told what each field needs.
+          try stage.press(id: "Add project")
+          try await Task.sleep(for: .milliseconds(150))
+          let needs: Set = ["Write the owner and the repository*", "Write the key or the full name*"]
+          #expect(try ScreenAudit.audit(stage: stage, required: needs).findings == [], "unfinished \(theme)")
+        }
         if let folder = ProcessInfo.processInfo.environment["CHECK_PICTURES"] {
           try stage.pngData().write(
             to: URL(filePath: folder).appending(path: "check-\(shown)-\(theme)-\(text)-\(Int(height)).png"))

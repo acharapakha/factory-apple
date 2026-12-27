@@ -7,7 +7,7 @@ import SwiftUI
 /// same page, over their screens or, while there is no project, in their place.
 public struct ProjectsPage: View {
   @Bindable private var projects: ProjectsController
-  private let current: String?
+  private let current, opening: String?
   private let open: (String) async -> SourceProblem?
   private let close: (() -> Void)?
   @Environment(\.factoryTheme) private var theme
@@ -16,12 +16,13 @@ public struct ProjectsPage: View {
   @FocusState private var writing: ProjectForm.Field?
   @AccessibilityFocusState private var heard: ProjectForm.Field?
 
-  /// `current` is the project on the screens behind it. Without `close` there is nothing to go back to.
+  /// `current` is the project on the screens behind it, and `opening` the one that is to come there.
+  /// Without `close` there is nothing to go back to.
   public init(
-    _ projects: ProjectsController, current: String?, close: (() -> Void)?,
+    _ projects: ProjectsController, current: String?, opening: String? = nil, close: (() -> Void)?,
     open: @escaping (String) async -> SourceProblem?
   ) {
-    (self.projects, self.current, self.open, self.close) = (projects, current, open, close)
+    (self.projects, self.current, self.opening, self.open, self.close) = (projects, current, opening, open, close)
   }
 
   public var body: some View {
@@ -29,9 +30,13 @@ public struct ProjectsPage: View {
       header
       // Here and not at its card: the project can have left the list, or have nothing to press any more.
       if let notice {
+        let banner = FactoryBanner(tone: notice.tone, title: notice.title, message: notice.message) {
+          Button("OK") { projects.dismiss() }
+        }
+        .frame(maxWidth: 680).padding(FactorySpacing.lg)
         ViewThatFits(in: .vertical) {
-          notice
-          ScrollView { notice }
+          banner
+          ScrollView { banner }
         }
         .buttonStyle(PageButtonStyle())
       }
@@ -57,12 +62,17 @@ public struct ProjectsPage: View {
     .factoryFont(.body).foregroundStyle(theme.text)
     .background(theme.background.ignoresSafeArea())
     .task(id: phase == .background) { if phase != .background { await projects.run() } }
+    .onDisappear { projects.closeQuestion() }
+    .announced(notice.map { "\($0.title). \($0.message)" })
     .alert(
-      projects.asked?.question ?? "", isPresented: Binding(get: { projects.asked != nil }, set: { _ in }),
+      projects.asked?.title ?? "",
+      isPresented: Binding(get: { projects.asked != nil }, set: { if !$0 { projects.closeQuestion() } }),
       presenting: projects.asked
     ) { control in
-      Button(control.action == .stop ? "Stop" : "Start") { Task { await projects.confirm() } }
+      Button(control.action == .stop ? "Stop" : "Start") { projects.confirm() }
       Button("Cancel", role: .cancel) { projects.dismiss() }
+    } message: {
+      Text(verbatim: $0.question)
     }
     .alert("Not opened", isPresented: Binding(get: { notOpened != nil }, set: { if !$0 { notOpened = nil } })) {
     } message: {
@@ -81,17 +91,12 @@ public struct ProjectsPage: View {
   }
 
   /// How a stop or a start ended, or that nobody knows.
-  private var notice: (some View)? {
-    let said: (FactoryTone, String, String)? =
-      switch projects.control {
-      case .none, .asking, .sending: nil
-      case .unknown(let control): (.attention, "No answer about \(control.name)", ProjectsText.controlLost)
-      case .refused(let control, let why):
-        (.danger, "\(control.name) was not \(control.action == .stop ? "stopped" : "started")", control.text(why))
-      }
-    return said.map { tone, title, message in
-      FactoryBanner(tone: tone, title: title, message: message) { Button("OK") { projects.dismiss() } }
-        .frame(maxWidth: 680).padding(FactorySpacing.lg)
+  private var notice: (tone: FactoryTone, title: String, message: String)? {
+    switch projects.control {
+    case .none, .asking, .sending: nil
+    case .unknown(let control): (.attention, "No answer about \(control.name)", ProjectsText.controlLost)
+    case .refused(let control, let why):
+      (.danger, "\(control.name) was not \(control.action == .stop ? "stopped" : "started")", control.text(why))
     }
   }
 
@@ -110,7 +115,7 @@ public struct ProjectsPage: View {
       ForEach(list.shown) { row in
         ProjectCard(
           row: row, closed: list.closed, refusedChanges: list.refusedChanges(of: row),
-          isCurrent: row.project != nil && row.project == current,
+          isCurrent: row.project != nil && row.project == current, opening: opening,
           projects: projects
         ) {
           if let project = row.project { notOpened = await open(project) }
@@ -130,6 +135,7 @@ private struct ProjectCard: View {
   let closed: String?
   let refusedChanges: [ProjectRow]
   let isCurrent: Bool
+  let opening: String?
   let projects: ProjectsController
   let open: () async -> Void
   let correct: (ProjectForm) -> Void
@@ -137,7 +143,7 @@ private struct ProjectCard: View {
 
   var body: some View {
     FactoryCard {
-      Text(verbatim: written(row.name)).factoryFont(.h4).foregroundStyle(theme.heading).accessibilityAddTraits(.isHeader)
+      Text(verbatim: row.name).factoryFont(.h4).foregroundStyle(theme.heading).accessibilityAddTraits(.isHeader)
       FactoryStateChip(row.look, tone: row.tone)
       Text(verbatim: row.text(closed: closed)).fixedSize(horizontal: false, vertical: true)
       if isCurrent {
@@ -145,7 +151,7 @@ private struct ProjectCard: View {
           .fixedSize(horizontal: false, vertical: true)
       }
       if let repository = row.repository, let team = row.team {
-        Text(verbatim: "\(written(repository)), Linear team \(written(team))").factoryFont(.detail)
+        Text(verbatim: "\(repository), Linear team \(team)").factoryFont(.detail)
           .foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
       }
       ForEach(refusedChanges) { change in
@@ -162,6 +168,7 @@ private struct ProjectCard: View {
   }
 
   @ViewBuilder private var standing: some View {
+    if let opening, opening == row.project { ProgressView("Asking the factory to open it") }
     if case .sending(let control) = projects.control, control.project == row.project {
       ProgressView("Asking the factory to \(control.action == .stop ? "stop" : "start") it")
     }
@@ -170,6 +177,7 @@ private struct ProjectCard: View {
   @ViewBuilder private var buttons: some View {
     if row.isReadable, !isCurrent {
       Button("Open") { Task { await open() } }.accessibilityLabel("Open \(row.name)")
+        .disabled(opening != nil)
     }
     if let action = row.offer, projects.takesRequests, projects.control.control == nil {
       let title = action == .stop ? "Stop…" : "Start…"
@@ -196,6 +204,8 @@ private struct ProjectFormCard: View {
   static let place = "add"
   @Bindable var projects: ProjectsController
   @Environment(\.factoryTheme) private var theme
+  /// The owner wanted to send what has to be corrected first, so each field says what.
+  @State private var isChecked = false
   @FocusState.Binding var writing: ProjectForm.Field?
   @AccessibilityFocusState.Binding var heard: ProjectForm.Field?
 
@@ -212,16 +222,16 @@ private struct ProjectFormCard: View {
         Button("Leave it") { projects.closeAddition() }
       case .taken: Button("OK") { projects.closeAddition() }
       case .none, .sending, .refused:
-        Button("Add project") {
-          writing = nil
-          Task { await projects.add() }
-        }
-        .disabled(!projects.canAdd)
+        Button("Add project", action: send).disabled(!projects.takesRequests || !projects.addition.isOpen)
       }
     }
-    .onChange(of: projects.addition) { _, now in
-      if let (_, title, message) = words(now) { AccessibilityNotification.Announcement("\(title). \(message)").post() }
-    }
+    .announced(words(projects.addition).map { "\($0.1). \($0.2)" })
+  }
+
+  private func send() {
+    let wrong = [ProjectForm.Field.repository, .team, .name].first { projects.form.problems[$0] != nil }
+    (isChecked, writing) = (wrong != nil, wrong)
+    if wrong == nil { Task { await projects.add() } } else { heard = wrong }
   }
 
   @ViewBuilder private var standing: some View {
@@ -249,17 +259,24 @@ private struct ProjectFormCard: View {
 
   @ViewBuilder private func field(_ field: ProjectForm.Field, _ label: String, hint: String, _ text: Binding<String>) -> some View
   {
-    let problem = text.wrappedValue.isEmpty || writing == field ? nil : projects.form.problems[field]
+    let problem = !isChecked && (text.wrappedValue.isEmpty || writing == field) ? nil : projects.form.problems[field]
     VStack(alignment: .leading, spacing: FactorySpacing.xs) {
       Text(label).factoryFont(.detailStrong).foregroundStyle(theme.heading).accessibilityHidden(true)
       TextField(label, text: text, prompt: Text(verbatim: "")).textFieldStyle(.plain)
-        .accessibilityLabel(label).accessibilityHint(problem ?? hint)
+        .accessibilityLabel(label)
         .focused($writing, equals: field).accessibilityFocused($heard, equals: field).foregroundStyle(theme.textStrong)
-        .autocorrectionDisabled()
+        .autocorrectionDisabled().submitLabel(field == .name ? .go : .next)
+        .onSubmit {
+          switch field {
+          case .repository: writing = .team
+          case .team: writing = .name
+          case .name: send()
+          }
+        }
         #if os(iOS)
           .textInputAutocapitalization(.never)
         #endif
-        .padding(.horizontal, FactorySpacing.md)
+        .padding(.horizontal, FactorySpacing.md).padding(.vertical, FactorySpacing.sm)
         .frame(minHeight: FactoryMetrics.controlMin)
         .contentShape(.rect).onTapGesture { writing = field }
         .background(theme.surfaceAlt, in: .rect(cornerRadius: FactoryRadius.element))
@@ -277,6 +294,7 @@ private struct ProjectFormCard: View {
 private struct PageButtonStyle: ButtonStyle {
   @Environment(\.factoryTheme) private var theme
   @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.isFocused) private var isFocused
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous)
     configuration.label.factoryFont(.bodyStrong).foregroundStyle(isEnabled ? theme.textStrong : theme.textMuted)
@@ -285,6 +303,14 @@ private struct PageButtonStyle: ButtonStyle {
       .background(configuration.isPressed ? theme.surfacePopover : theme.surfaceAlt, in: shape)
       .overlay(shape.strokeBorder(isEnabled ? theme.borderControl : theme.border, lineWidth: FactoryMetrics.borderWidth))
       .contentShape(.rect)
+      .factoryFocusRing(isFocused)
+  }
+}
+
+extension View {
+  /// VoiceOver says what came of a request, wherever on the page its focus is.
+  fileprivate func announced(_ said: String?) -> some View {
+    onChange(of: said) { _, now in if let now { AccessibilityNotification.Announcement(now).post() } }
   }
 }
 
@@ -293,6 +319,6 @@ public struct ProjectsButton: View {
   @Environment(FactorySession.self) private var session: FactorySession?
   public init() {}
   public var body: some View {
-    if let projects = session?.projects { Button("Projects", systemImage: "square.stack") { projects.isShown = true } }
+    if let projects = session?.projectsToShow { Button("Projects", systemImage: "square.stack") { projects.isShown = true } }
   }
 }

@@ -100,13 +100,17 @@ private actor Script: ProjectsSource {
   private(set) var receipts = 0
   var list = ProjectList(rows: [])
   private var isHeld = false
+  private var isSilent = false
+  private(set) var controls = 0
 
   init(_ answers: [ProjectAnswer?] = [], arrives: Bool = false) { (self.answers, self.arrives) = (answers, arrives) }
   func show(_ rows: [ProjectRow], closed: String? = nil) { list = ProjectList(rows: rows, closed: closed) }
   func hold(_ isHeld: Bool) { self.isHeld = isHeld }
+  func fallSilent() { isSilent = true }
 
   func projects() async throws(SourceProblem) -> ProjectList {
     lists += 1
+    if isSilent { throw .offline }
     // What the factory knew when it was asked.
     let now = list
     while isHeld { try? await Task.sleep(for: .milliseconds(1)) }
@@ -119,7 +123,11 @@ private actor Script: ProjectsSource {
     guard let answer = answers.isEmpty ? nil : answers.removeFirst() else { throw AnswerLost() }
     return answer
   }
-  func control(_: ProjectControl) async throws(AnswerLost) -> ProjectAnswer { throw AnswerLost() }
+  func control(_: ProjectControl) async throws(AnswerLost) -> ProjectAnswer {
+    controls += 1
+    guard let answer = answers.isEmpty ? nil : answers.removeFirst() else { throw AnswerLost() }
+    return answer
+  }
   func outcome(of _: ProjectControl) async throws(SourceProblem) -> ProjectAnswer? {
     receipts += 1
     return nil
@@ -194,6 +202,10 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
   running.cancel()
   // That the factory has it is no success. Its row says what came of it.
   #expect(page.added?.problem?.code == "team_in_use")
+  // Why: with the next lost answer a refusal looked like a request under way again.
+  await script.fallSilent()
+  await page.list.refresh()
+  #expect(!page.list.state.isFresh && page.added?.state == .known(.refused))
 
   let judged = Script([nil, .refused(.refused(code: "invalid_request"))])
   let other = await scripted(judged)
@@ -256,6 +268,27 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
   #expect(await script.lists == 3)
 }
 
+/// Why: a question that went away without an answer hid every stop and start, or came up again on the next page.
+@MainActor @Test func aQuestionEndsInExactlyOneOfYesAndNo() async throws {
+  let script = Script([.refused(.refused(code: "unroutable"))])
+  let seen = ProjectRow(id: "a", name: "docs", project: "a", revision: "1", state: .known(.ready))
+  await script.show([seen])
+  let page = await scripted(script)
+  page.ask(.stop, seen)
+  page.closeQuestion()
+  #expect(page.control == .none && page.confirm() == nil)
+  #expect(await script.controls == 0)
+  // The alert and the page close after the yes, too. Neither takes it back, nor what came of it.
+  page.ask(.stop, seen)
+  let sending = page.confirm()
+  page.closeQuestion()
+  if case .sending = page.control {} else { Issue.record("\(page.control)") }
+  await sending?.value
+  page.closeQuestion()
+  if case .refused = page.control {} else { Issue.record("\(page.control)") }
+  #expect(await script.controls == 1)
+}
+
 /// Why: a page that is closed while the factory is slow must not go on asking.
 @MainActor @Test func aClosedPageAsksForNoReceipt() async throws {
   let script = Script()
@@ -263,7 +296,7 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
   await script.show([seen])
   let page = await scripted(script)
   page.ask(.stop, seen)
-  await page.confirm()
+  await page.confirm()?.value
   let running = Task { await page.run() }
   await until { await script.receipts > 2 }
   await script.hold(true)
@@ -309,21 +342,21 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
     let seen = try await row("library-map", page)
     page.ask(.stop, seen)
     page.dismiss()
-    await page.confirm()
+    await page.confirm()?.value
     await page.list.refresh()
     #expect(try await row("library-map", page).state == .known(.ready))
 
     page.ask(.stop, seen)
-    await page.confirm()
+    await page.confirm()?.value
     #expect(page.control == .none)
     #expect(try await row("library-map", page).offer == .start)
     page.ask(.start, try await row("library-map", page))
-    await page.confirm()
+    await page.confirm()?.value
     #expect(page.control == .none)
     #expect(try await row("library-map", page).state == .known(.ready))
 
     page.ask(.stop, seen)
-    await page.confirm()
+    await page.confirm()?.value
     guard case .refused(let old, let why) = page.control else {
       Issue.record("\(page.control)")
       return
@@ -334,7 +367,7 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
   @MainActor @Test func aRefusedOrUnansweredStopSaysSo() async throws {
     let refused = await page(.stopRefused)
     refused.ask(.stop, try await row("library-map", refused))
-    await refused.confirm()
+    await refused.confirm()?.value
     guard case .refused(let control, let why) = refused.control else {
       Issue.record("\(refused.control)")
       return
@@ -344,7 +377,7 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
     // The receipt tells how it ended.
     let lost = await page(.stopAnswerLost)
     lost.ask(.stop, try await row("library-map", lost))
-    await lost.confirm()
+    await lost.confirm()?.value
     #expect(lost.control == .none)
     #expect(try await row("library-map", lost).state == .known(.paused))
   }

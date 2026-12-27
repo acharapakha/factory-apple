@@ -34,8 +34,8 @@ public struct FactoryGate<Screens: View>: View {
           .factoryTheme(theme)
       }
     }
-    .sheet(isPresented: Binding(get: { session.projects?.isShown == true }, set: { session.projects?.isShown = $0 })) {
-      if let projects = session.projects {
+    .sheet(isPresented: Binding(get: { session.projectsToShow?.isShown == true }, set: { session.projects?.isShown = $0 })) {
+      if let projects = session.projectsToShow {
         projectsPage(projects) { projects.isShown = false }
           .factoryTheme(theme)
           #if os(macOS)
@@ -51,9 +51,8 @@ public struct FactoryGate<Screens: View>: View {
   }
 
   private func projectsPage(_ projects: ProjectsController, close: (() -> Void)?) -> some View {
-    ProjectsPage(projects, current: session.openProject, close: close) { id in
+    ProjectsPage(projects, current: session.openProject, opening: session.opening, close: close) { id in
       do throws(SourceProblem) { try await session.open(project: id) } catch { return error }
-      projects.isShown = false
       return nil
     }
   }

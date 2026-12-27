@@ -33,7 +33,7 @@ struct FactoryMacApp: App {
     }
     .defaultSize(width: 1_180, height: 780)
     .commands {
-      DeskCommands(projects: session.projects)
+      DeskCommands(projects: session.projectsToShow)
       CommandGroup(before: .toolbar) {
         Picker("Theme", selection: $theme) {
           ForEach(FactoryThemeID.allCases) { Text($0.displayName).tag($0) }

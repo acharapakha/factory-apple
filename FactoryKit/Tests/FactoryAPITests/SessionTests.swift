@@ -246,6 +246,8 @@ private final class Gate: Sendable {
     Issue.record("\(next.state)")
     return
   }
+  // Another project can't be opened from here, so the page with the projects doesn't come over it.
+  #expect(next.projects != nil && next.projectsToShow == nil && next.openProject == nil)
   // The loop is just asking once more. What it brings then is no longer wanted.
   gate.set { $0.holds = "/commands/" }
   let before = server.questions.count
@@ -528,6 +530,36 @@ private final class Gate: Sendable {
   #expect(try await old.send(FactoryCommand(start)) == .refused(.notSaved))
   await #expect(throws: AnswerLost.self) { try await source(session)?.send(FactoryCommand(start)) }
   #expect(server.questions.filter { $0.head.hasPrefix("POST") }.map(\.path) == ["/v1/projects/proj-2/intakes"])
+}
+
+/// Why: a second tap ended with the first one's switch, and closed the page as if its own project had come.
+@MainActor @Test func onlyOneProjectIsOpenedAtATimeAndOnlyTheSwitchClosesThePage() async throws {
+  let gate = Gate()
+  gate.set { $0.projects = ["proj-1", "proj-2", "proj-3"] }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  device.settings.set("proj-1", forKey: "factoryProject")
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  if case .choosing(let projects) = session.state { await session.choose(projects[0]) }
+  let page = try #require(session.projectsToShow)
+  page.isShown = true
+  gate.set { $0.holds = "capabilities" }
+  let first = Task { try await session.open(project: "proj-2") }
+  await until { session.opening == "proj-2" }
+  let before = server.questions.count
+  let second = Task { try await session.open(project: "proj-3") }
+  try await Task.sleep(for: .milliseconds(50))
+  #expect(page.isShown && session.openProject == "proj-1" && server.questions.count <= before + 1)
+  gate.set { $0.holds = nil }
+  try await second.value
+  try await first.value
+  #expect(session.openProject == "proj-2" && !page.isShown && session.opening == nil)
+  // One that is gone leaves the page as it is, and another one can be opened.
+  page.isShown = true
+  await #expect(throws: SourceProblem.gone) { try await session.open(project: "proj-9") }
+  #expect(page.isShown && session.openProject == "proj-2" && session.opening == nil)
 }
 
 @MainActor @Test func aLateQuestionOfAProjectThatWasLeftIsNotShownWhenItIsOpenAgain() async throws {

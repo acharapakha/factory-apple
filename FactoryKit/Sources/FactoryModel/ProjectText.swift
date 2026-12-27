@@ -52,6 +52,7 @@ extension ProjectList {
 }
 
 extension ProjectControl {
+  public var title: String { action == .stop ? "Stop this project?" : "Start this project?" }
   public var question: String {
     filled(action == .stop ? Words.projectStopQuestion : Words.projectStartQuestion, ["name": name])
   }
