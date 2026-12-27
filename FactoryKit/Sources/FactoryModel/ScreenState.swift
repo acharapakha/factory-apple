@@ -24,15 +24,14 @@ public enum ScreenState<Value: Sendable>: Sendable {
     // Whoever is signed out, or asks for something that is gone, sees nothing of it any more.
     case (_, .problem(.signedOut)): self = .failed(.signedOut)
     case (_, .problem(.gone)): self = .failed(.gone)
-    // A retry or an outage proves nothing about access. Only an answer can restore it.
+    // A retry or an outage proves nothing about access. Only an answer can restore it. What is gone also stays so while
+    // it is asked again: a list that it left must not show it for that moment.
     case (.failed(.signedOut), _), (.failed(.gone), _): break
     case (.fresh(let value, let readAt), .problem(let problem)), (.stale(let value, let readAt, _), .problem(let problem)):
       self = .stale(value, readAt: readAt, problem: problem)
     case (.loading, .problem(let problem)), (.failed, .problem(let problem)): self = .failed(problem)
     case (.fresh(let value, let readAt), .clock(let now)) where !isFresh(at: now):
       self = .stale(value, readAt: readAt, problem: nil)
-    // What is gone stays so while it is asked again: a list that it left must not show it for that moment.
-    case (.failed(.gone), .retry): break
     case (.failed, .retry): self = .loading
     case (_, .clock), (_, .retry): break
     }

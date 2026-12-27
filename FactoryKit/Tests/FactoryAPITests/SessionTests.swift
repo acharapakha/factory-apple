@@ -728,6 +728,9 @@ private final class Gate: Sendable {
     func makeUIView(context: Context) -> Mark { Mark() }
     func updateUIView(_: Mark, context: Context) {}
   }
+  /// These tests run without an app, so there is no scene to put a window in.
+  @diagnose(DeprecatedDeclaration, as: ignored, reason: "Every other way to make a window needs a scene.")
+  @MainActor private func windowWithoutScene(_ frame: CGRect) -> UIWindow { UIWindow(frame: frame) }
 #endif
 
 /// Why: in the largest words these notices are higher than a phone on its side, and their buttons are the only way on.
@@ -764,7 +767,7 @@ private final class Gate: Sendable {
       }
     #else
       let controller = UIHostingController(rootView: root)
-      let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+      let window = windowWithoutScene(CGRect(origin: .zero, size: size))
       window.rootViewController = controller
       window.isHidden = false
       defer { window.isHidden = true }
