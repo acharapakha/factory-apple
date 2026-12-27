@@ -249,10 +249,18 @@ public final class FactorySession {
     for key in [Self.projectKey, Self.whoseKey, Self.leavingKey] { settings.removeObject(forKey: key) }
     return true
   }
-  /// The Keychain and the files can keep it waiting, so the screens don't.
-  @concurrent private static func forget(_ address: URL, _ logins: any LoginStore) async throws { try logins.forget(address) }
-  @concurrent private static func clean(_ mark: String, _ folder: URL) async throws {
-    try SavedCommands.removeAll(of: mark, in: folder)
+  /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
+  /// tasks share: with as many waiting as there are processors, nothing else in the app would go on.
+  private static func aside<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+    try await withCheckedThrowingContinuation { next in
+      DispatchQueue.global(qos: .userInitiated).async { next.resume(with: Result(catching: work)) }
+    }
+  }
+  private static func forget(_ address: URL, _ logins: any LoginStore) async throws {
+    try await aside { try logins.forget(address) }
+  }
+  private static func clean(_ mark: String, _ folder: URL) async throws {
+    try await aside { try SavedCommands.removeAll(of: mark, in: folder) }
   }
   /// The only way out of a login and out of a connection. Nothing that was learned with it stays on a screen; what is
   /// still noted is found again by the next one.
@@ -265,11 +273,11 @@ public final class FactorySession {
     state = next
   }
 
-  @concurrent private static func keep(_ login: String, for address: URL, _ logins: any LoginStore) async -> Bool {
-    (try? logins.keep(login, for: address)) != nil
+  private static func keep(_ login: String, for address: URL, _ logins: any LoginStore) async -> Bool {
+    (try? await aside { try logins.keep(login, for: address) }) != nil
   }
-  @concurrent private static func kept(for address: URL, _ logins: any LoginStore) async throws -> String? {
-    try logins.token(for: address)
+  private static func kept(for address: URL, _ logins: any LoginStore) async throws -> String? {
+    try await aside { try logins.token(for: address) }
   }
 
   private func open() async {

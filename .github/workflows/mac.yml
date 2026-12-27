@@ -34,11 +34,12 @@ jobs:
       # they are compiled only for the tests, and would be gone without a word.
       - run: |
           set -o pipefail
-          mkdir "$FACTORY_PICTURES"
-          swift test --package-path Mac --scratch-path .build/Mac 2>&1 | tee "$RUNNER_TEMP/mac-tests.log"
+          mkdir "$CHECK_PICTURES"
+          swift build --package-path Mac --scratch-path .build/Mac --build-tests
+          scripts/swift-test.py --package-path Mac --scratch-path .build/Mac --skip-build | tee "$RUNNER_TEMP/mac-tests.log"
           grep -q 'Suite ScreenChecks passed' "$RUNNER_TEMP/mac-tests.log"
         env:
-          FACTORY_PICTURES: ${{ github.workspace }}/pictures
+          CHECK_PICTURES: ${{ github.workspace }}/pictures
         timeout-minutes: 11
       # What the checks saw, for a finding that no other machine shows.
       - if: failure()
@@ -56,7 +57,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: swift test --package-path FactoryKit
+      - run: swift build --package-path FactoryKit --build-tests
+      - run: scripts/swift-test.py --package-path FactoryKit --skip-build
 
   shared-release:
     # A release has no made-up factory. Its code and the tests have to build without it.

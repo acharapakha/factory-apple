@@ -49,6 +49,9 @@
     init(theme: CheckTheme, textSize: CheckTextSize) { self.theme = theme; self.textSize = textSize }
   }
   private final class HiddenWindow: NSWindow {
+    /// The same picture on every machine. A display with one pixel for a point blends thin strokes with their ground, and
+    /// black text then measures as grey.
+    override var backingScaleFactor: CGFloat { 2 }
     override var canBecomeKey: Bool { true }; override var isKeyWindow: Bool { true }; override var isMainWindow: Bool { true }
   }
 
@@ -108,7 +111,11 @@
       host.isReleasedWhenClosed = false
       host.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
       let vc = NSHostingController(rootView: StageRoot(state: state, layouts: layoutStore, build: content))
-      vc.sizingOptions = []; host.contentViewController = vc; host.setContentSize(size); settle(0.12)
+      vc.sizingOptions = []
+      // No toolbar: this window is never on a screen, so the content isn't moved down for it, and one version of macOS
+      // paints the toolbar's ground over the top of the page.
+      vc.sceneBridgingOptions = []
+      host.contentViewController = vc; host.setContentSize(size); settle(0.12)
     }
 
     /// Every stage must be closed: the last one gives the test host its own settings back.
