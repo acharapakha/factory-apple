@@ -44,7 +44,7 @@ node apps/api/src/main.ts login create phone --channel ios
 
 Each prints its login once. The same command renews it after 30 days, and `login revoke phone` ends it. A login from before channels existed stays `api` until a new one is made, under another name: a renewal can't change it. A Mac app without a signing team can't keep the login, so it asks at each start.
 
-The factory doesn't say whose login it is. So a command that was noted with an earlier login is taken over only when the factory gives the present login a receipt with the same digest of all that was sent. Without that the app says how many there are, and not what they are about, and refuses to send the same thing again. When no receipt can come any more, the owner can say that they have checked, and only the note of that one command goes. A sign-out removes only the notes of the login that leaves.
+The factory doesn't say whose login it is. So a command that was noted with an earlier login is taken over only when the factory gives the present login a receipt with the same digest of all that was sent. Without that the app says how many there are, and not what they are about, and refuses to send the same thing again. When no receipt can come any more, the owner can say that they have checked, and only the note of that one command goes. A sign-out removes only the notes of the login that leaves. Until it has ended nothing is sent with that login and nobody can sign in. When the login is gone and a note could not be removed, the app says so, also after a new start, and the next sign-out removes the rest.
 
 Without Xcode:
 

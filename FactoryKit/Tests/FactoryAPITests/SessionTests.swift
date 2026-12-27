@@ -126,6 +126,27 @@ private final class Gate: Sendable {
     await until { if case .opening = session.state { false } else { true } }
     return session
   }
+  /// Signs out, and does `meanwhile` while the login is being removed.
+  func signOut(_ session: FactorySession, meanwhile: () async throws -> Void) async rethrows -> Bool {
+    let isRemoving = Mutex(false)
+    let goOn = DispatchSemaphore(value: 0)
+    logins.removing.withLock {
+      $0 = {
+        isRemoving.withLock { $0 = true }
+        goOn.wait()
+      }
+    }
+    async let isOut = session.signOut()
+    do {
+      defer {
+        logins.removing.withLock { $0 = nil }
+        goOn.signal()
+      }
+      await until { isRemoving.withLock { $0 } }
+      try await meanwhile()
+    }
+    return await isOut
+  }
   var notes: [URL] {
     let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
     return all.filter { $0.pathExtension == "json" }
@@ -622,20 +643,191 @@ private final class Gate: Sendable {
     Issue.record("\(session.state)")
     return
   }
-  let isRemoving = Mutex(false)
-  let goOn = DispatchSemaphore(value: 0)
-  device.logins.removing.withLock {
-    $0 = {
-      isRemoving.withLock { $0 = true }
-      goOn.wait()
-    }
+  let isOut = await device.signOut(session) {
+    await session.ask()
+    if case .unsettled(_, .notKnown) = session.state {} else { Issue.record("\(session.state)") }
   }
-  async let isOut = session.signOut()
-  await until { isRemoving.withLock { $0 } }
-  await session.ask()
-  goOn.signal()
-  #expect(await isOut)
+  #expect(isOut)
   if case .signedOut(nil) = session.state {} else { Issue.record("\(session.state)") }
+}
+
+/// Why: whoever ends the login in the terminal first gets a refusal during the sign-out, and the form came before the
+/// login was gone.
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusalDuringTheSignOutChangesNothing() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let open = try #require(source(session))
+  gate.set { $0.holds = "/v1/" }
+  let before = server.questions.count
+  let reading = Task { try? await open.board() }
+  await until { server.questions.count > before }
+  let isOut = await device.signOut(session) {
+    gate.set { ($0.people, $0.holds) = ([:], nil) }
+    _ = await reading.value
+    #expect(source(session) != nil)
+  }
+  #expect(isOut && session.address.isEmpty)
+  if case .signedOut(nil) = session.state {} else { Issue.record("\(session.state)") }
+}
+
+/// Why: a login is removed by its address alone, so the old sign-out took the new login along.
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignInWaitsForTheSignOut() async throws {
+  let gate = Gate()
+  gate.set { $0.people["made-up-2"] = "alice" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  func isKept() -> Bool { device.logins.kept.withLock { $0.values.contains("made-up-2") } }
+  var entering: Task<Void, Never>?
+  let isOut = await device.signOut(session) {
+    entering = Task { await session.signIn(address: server.address.absoluteString, login: "made-up-2") }
+    // One that doesn't wait is through long before this ends.
+    for _ in 0..<50 where !isKept() { try? await Task.sleep(for: .milliseconds(5)) }
+  }
+  await entering?.value
+  #expect(isOut && isKept() && source(session) != nil)
+}
+
+/// Why: what is entered with a login that goes can write a note after the notes were removed.
+@MainActor @Test(.timeLimit(.minutes(1))) func nothingIsEnteredDuringTheSignOut() async throws {
+  let gate = Gate()
+  gate.set { $0.projects = ["proj-1", "proj-2"] }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  func signIn() async { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  await signIn()
+  guard case .choosing(let projects) = session.state else {
+    Issue.record("\(session.state)")
+    return
+  }
+  let isOut = await device.signOut(session) {
+    await session.choose(projects[0])
+    if case .choosing = session.state {} else { Issue.record("\(session.state)") }
+  }
+  #expect(isOut)
+
+  // Without a project the loop asks again and again. One such question is on its way when the sign-out begins.
+  gate.set { $0.projects = [] }
+  await signIn()
+  gate.set { $0.holds = "capabilities" }
+  let before = server.questions.count
+  await until { server.questions.count > before }
+  let isOutToo = await device.signOut(session) {
+    gate.set { ($0.projects, $0.holds) = (["proj-1", "proj-2"], nil) }
+    try? await Task.sleep(for: .milliseconds(100))
+    if case .waiting = session.state {} else { Issue.record("\(session.state)") }
+    let asked = server.questions.count
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(server.questions.count == asked)
+  }
+  #expect(isOutToo)
+  if case .signedOut(nil) = session.state {} else { Issue.record("\(session.state)") }
+}
+
+/// Why: with the login gone nobody knew any more whose notes were left, and the app called that signed out.
+@MainActor @Test func aSignOutThatFailedHalfWayIsFinishedLater() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  gate.set { $0.projects = [] }
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  gate.set { $0.holds = "capabilities" }
+  let before = server.questions.count
+  await until { server.questions.count > before }
+
+  let folder = try #require(device.notes.first).deletingLastPathComponent().path()
+  try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+  #expect(await !session.signOut())
+  #expect(device.logins.kept.withLock { $0.isEmpty })
+  #expect(await !session.signOut())
+  gate.set { $0.holds = nil }
+  let next = await device.start()
+  if case .waiting = next.state {} else { Issue.record("\(next.state)") }
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+  #expect(await next.signOut())
+  #expect(device.notes.isEmpty)
+  if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+}
+
+/// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.
+@MainActor @Test func noDeskStaysWithoutItsLogin() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  let folder = try #require(device.notes.first).deletingLastPathComponent().path()
+  try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+  #expect(await !session.signOut())
+  if case .waiting = session.state {} else { Issue.record("\(session.state)") }
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+  // Whoever signs in anew is not stopped by what was left, and finds it again.
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let next = await device.start()
+  if case .unsettled = next.state {} else { Issue.record("\(next.state)") }
+}
+
+/// Why: the second window said that not everything could be removed while the first was still removing it.
+@MainActor @Test(.timeLimit(.minutes(1))) func twoWindowsSignOutOnce() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let open = try #require(source(session))
+  for isRemoved in [false, true] {
+    device.logins.keepsForever.withLock { $0 = !isRemoved }
+    var second: Task<Bool, Never>?
+    let first = await device.signOut(session) {
+      var hasBegun = false
+      second = Task {
+        hasBegun = true
+        return await session.signOut()
+      }
+      await until { hasBegun }
+      // Why: nothing may be sent with a login that goes. This problem ends no screen for good, so they go on after a failure.
+      await #expect(throws: SourceProblem.loginUnavailable) { try await open.board() }
+    }
+    let results = [first, await second?.value]
+    #expect(results == [isRemoved, isRemoved])
+    if isRemoved { continue }
+    let before = server.questions.count
+    _ = try? await open.board()
+    #expect(server.questions.count > before)
+  }
+}
+
+/// Why: a sign-out ends what is being entered. When it fails, the owner must not wait for that for ever.
+@MainActor @Test func aFailedSignOutDoesNotStopTheWayIn() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  func signIn() async { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  await signIn()
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  gate.set { $0.holds = "/commands/" }
+  let entering = Task { await signIn() }
+  await until { server.questions.last?.path.contains("/commands/") == true }
+  device.logins.keepsForever.withLock { $0 = true }
+  #expect(await !session.signOut())
+  gate.set { $0.holds = nil }
+  await entering.value
+  await until { if case .unsettled = session.state { true } else { false } }
 }
 
 /// Why: a file that this app can't read may stand for something that was done.
