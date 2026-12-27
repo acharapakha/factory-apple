@@ -4,11 +4,6 @@ name: ios
 # Nothing in these jobs is signed, and no login is used.
 on:
   workflow_call:
-    inputs:
-      as-shipped:
-        description: Tests on a phone with all its services on. It has a cache of its own.
-        type: boolean
-        default: false
 permissions:
   contents: read
 # Keeps Git's advice out of the logs.
@@ -40,8 +35,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       # A new phone keeps its machine busy for minutes after its first start. One that is through with that is kept for
-      # the jobs below until the simulator's system or the script changes. The full run keeps both phones on main, where
-      # every pull request finds them.
+      # the jobs below until the simulator's system or the script changes.
       - id: phone
         run: echo "name=$(scripts/start-simulator.sh --name)" >> "$GITHUB_OUTPUT"
       - id: kept
@@ -50,25 +44,13 @@ jobs:
           path: phone.tar
           key: ${{ steps.phone.outputs.name }}
           lookup-only: true
-      - id: kept-as-shipped
-        if: inputs.as-shipped
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: phone.tar
-          key: as-shipped-${{ steps.phone.outputs.name }}
-          lookup-only: true
-      - if: steps.kept.outputs.cache-hit != 'true' || (inputs.as-shipped && steps.kept-as-shipped.outputs.cache-hit != 'true')
+      - if: steps.kept.outputs.cache-hit != 'true'
         run: scripts/start-simulator.sh --prepare "$GITHUB_WORKSPACE/phone.tar"
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: phone.tar
           key: ${{ steps.phone.outputs.name }}
-      - if: inputs.as-shipped && steps.kept-as-shipped.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: phone.tar
-          key: as-shipped-${{ steps.phone.outputs.name }}
 
   ui-tests:
     # Taps through the app as a person does, and checks what each screen shows. Every job here costs minutes before its
@@ -117,10 +99,10 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: phone.tar
-          key: ${{ inputs.as-shipped && 'as-shipped-' || '' }}${{ steps.phone.outputs.name }}
+          key: ${{ steps.phone.outputs.name }}
       - name: Start a simulator
         run: |
-          phone=$(scripts/start-simulator.sh ${{ inputs.as-shipped && '--as-shipped' || '' }} phone.tar)
+          phone=$(scripts/start-simulator.sh phone.tar)
           echo "PHONE=$phone" >> "$GITHUB_ENV"
         timeout-minutes: 8
       # Parallel tests would run on a copy of the simulator, which has to start as well.
@@ -187,10 +169,10 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: phone.tar
-          key: ${{ inputs.as-shipped && 'as-shipped-' || '' }}${{ steps.phone.outputs.name }}
+          key: ${{ steps.phone.outputs.name }}
       - name: Start a simulator
         run: |
-          phone=$(scripts/start-simulator.sh ${{ inputs.as-shipped && '--as-shipped' || '' }} phone.tar)
+          phone=$(scripts/start-simulator.sh phone.tar)
           echo "PHONE=$phone" >> "$GITHUB_ENV"
         timeout-minutes: 8
       - name: Run the checks inside the app

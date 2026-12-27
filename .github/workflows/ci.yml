@@ -6,8 +6,7 @@ name: ci
 #                                          all of them ── ci-ok (the one required check)
 #
 # On a pull request each group runs only when its files changed. A merge doesn't repeat what its pull request has proven
-# for the same files: scripts/already-tested.py says when that is so. Once a week both groups run in any case, and the
-# phone then has all its services on, as Apple ships it.
+# for the same files: scripts/already-tested.py says when that is so. Once a week both groups run in any case.
 on:
   pull_request:
   push:
@@ -119,8 +118,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     uses: $/.github/workflows/ios.yml
-    with:
-      as-shipped: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
   ci-ok:
     # The single status to require on main.
