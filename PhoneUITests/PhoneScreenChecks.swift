@@ -3,8 +3,16 @@ import XCTest
 /// What `PhoneAudit` finds on the real screens of the app with its made-up factory. Two looks show both themes and both
 /// text sizes: a color doesn't depend on the size, and the room for a text doesn't depend on the theme.
 nonisolated final class PhoneScreenChecks: XCTestCase {
-  @MainActor func testDarkNormal() throws { try check("solarized-dark", isLargest: false) }
-  @MainActor func testPaperLargest() throws { try check("paper", isLargest: true) }
+  // One test for each, so that the time limit names the screen that hangs.
+  @MainActor func testQueue() throws { try check("queue") }
+  @MainActor func testBoard() throws { try check("board") }
+  @MainActor func testItem() throws { try check("item") }
+  @MainActor func testRequest() throws { try check("request") }
+  @MainActor func testDecision() throws { try check("decision") }
+  @MainActor func testSignIn() throws { try check("sign-in") }
+  @MainActor func testStart() throws { try check("start") }
+  @MainActor func testApproval() throws { try check("approval") }
+  @MainActor func testCode() throws { try check("code") }
 
   private struct Screen {
     let name: String
@@ -22,33 +30,38 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       texts: ["Board", "library-map"], controls: ["Needs you"]),
     Screen(name: "item", arguments: ["-scenario", "everyday", "-open", "item:item-38"], taps: [], ready: "What you can do",
       texts: ["Needs you", "Ticket title, \"Keep the filter*", "What you can do", "History"], controls: ["End item…"]),
+    // The top of the same page: only what is in sight is judged by its colors.
+    Screen(name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [], ready: "Critical change",
+      texts: ["Critical change", secondFactor, "Read this first"], controls: ["Go to decision", "Open work item"]),
     Screen(name: "decision", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: ["Go to decision"], ready: "Your decision",
       texts: ["Critical change", secondFactor, "Read this first", "What approving would do", "Checks", "The change", "Your decision"],
       controls: ["Open work item", "Read the change", "Approve…", "Reject and end item…", "Leave for now"]),
     Screen(name: "sign-in", arguments: [], taps: [], ready: "Sign in",
       texts: ["Sign in", "Make a login for this device*"], controls: ["Address", "Login", "Sign in"]),
-    Screen(name: "start", arguments: ["-scenario", "nothingOpen", "-open", "ticket:LIB-51"], taps: ["Start LIB-51…"], ready: "Ticket description",
-      texts: ["Start ticket", "Ticket title, \"Warn when*", "Ticket description", "The factory accepts this ticket*"], controls: ["Go back"]),
+    Screen(name: "start", arguments: ["-scenario", "nothingOpen", "-open", "ticket:LIB-51"], taps: ["Start LIB-51…", "Read on"], ready: "Ticket description",
+      texts: ["Start ticket", "Ticket title, \"Warn when*", "Ticket description", "The factory accepts this ticket*"], controls: ["Go back", "Start ticket"]),
     Screen(name: "approval", arguments: ["-scenario", "code", "-open", "approval:approval-41"], taps: ["Go to decision", "Approve…"], ready: "confirmation-line",
       texts: ["Confirm approval", secondFactor, "Read this first", "confirmation-line", "Request digest"], controls: ["Go back", "Read on"]),
     // The same confirmation, read to its end. Only then it asks for the code.
-    Screen(name: "code", arguments: ["-scenario", "code", "-open", "approval:approval-41"], taps: ["Go to decision", "Approve…", "Read on"], ready: "Request digest",
+    Screen(name: "code", arguments: ["-scenario", "code", "-open", "approval:approval-41"], taps: ["Go to decision", "Approve…", "Read on", "Go to the code"], ready: "Request digest",
       texts: ["Confirm approval", "Request digest"], controls: ["Go back", "One-time authenticator code", "Confirm approval"]),
   ]
 
-  @MainActor private func check(_ theme: String, isLargest: Bool) throws {
+  @MainActor private func check(_ name: String) throws {
     continueAfterFailure = true
-    for screen in Self.screens {
+    let screen = try XCTUnwrap(Self.screens.first { $0.name == name })
+    for (theme, isLargest) in [("solarized-dark", false), ("paper", true)] {
       let app = XCUIApplication()
       app.launchArguments = screen.arguments + ["-theme", theme]
         + (isLargest ? ["-textSize", "ax5"] : [])
       // Before the launch: when that fails, the app must not stay behind.
       addTeardownBlock { @MainActor in app.terminate() }
       app.launch()
-      for title in screen.taps {
+      // In normal text all of a ticket has room.
+      for title in screen.taps where !(title == "Read on" && name == "start" && !isLargest) {
         let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 10), "\(screen.name): no \(title)")
-        repeat { button.tap() } while title == "Read on" && button.exists
+        if title == "Read on" { readOn(app) } else { button.tap() }
       }
       let ready = app.staticTexts[screen.ready].firstMatch
       XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: 10), "\(screen.name): no \(screen.ready)")
@@ -61,6 +74,23 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       let (checked, findings) = try PhoneAudit.audit(app, required: screen.texts, controls: screen.controls, isLargest: isLargest)
       XCTAssertGreaterThan(checked, 3)
       XCTAssertEqual(findings.filter { !Self.isAccepted($0, on: screen.name) }, [], picture.name ?? "")
+      if name == "board" {
+        // The list makes a card only when it comes into sight, and in the largest text the first is far down.
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-34, Ticket title'")).firstMatch
+        for _ in 0..<10 where !card.exists { app.swipeUp() }
+        XCTAssertTrue(card.exists, "No card, \(picture.name ?? "")")
+      }
+      if name == "sign-in" {
+        // Only then the button is on, and what is off is not judged by its colors.
+        for field in [app.textFields["Address"], app.secureTextFields["Login"]] {
+          field.tap()
+          field.typeText("made-up")
+        }
+        let button = app.buttons["Sign in"]
+        for _ in 0..<5 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isEnabled && button.isHittable)
+        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, picture.name ?? "")
+      }
     }
   }
 
@@ -68,7 +98,9 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   private static func isAccepted(_ finding: PhoneFinding, on screen: String) -> Bool {
     switch finding.kind {
     // It is the name of a file, which the page has to show as it is.
-    case .unnamed: finding.element.contains("\"src/account/second-factor.ts\"")
+    case .unnamed:
+      ["request", "decision", "approval", "code"].contains(screen) && finding.detail != PhoneAudit.noName
+        && finding.element.trimmingCharacters(in: .whitespaces) == "\"src/account/second-factor.ts\""
     // Its box takes touches, 44 pt high. The system knows only the line in it, and why it must is said at `PhoneField`.
     case .smallTarget: screen == "code" && finding.element == "One-time authenticator code"
     // They do grow, as the pictures in the largest text show. The audit says this of short texts in a list.
@@ -81,10 +113,25 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
 }
 
 extension XCTestCase {
+  /// The way of somebody who can't scroll by sight: the same button until all was on the screen.
+  @MainActor func readOn(_ app: XCUIApplication) {
+    let more = app.buttons["Read on"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    more.tap()
+    // It goes a moment after the last page has come to rest, so it must not be looked for and tapped in between.
+    for _ in 0..<30 {
+      if more.waitForNonExistence(timeout: 1) { break }
+      more.tap()
+    }
+    XCTAssertFalse(more.exists)
+  }
+
   /// The box to fill in stands whole between the bars. Why: it came up under the lower one, and nothing led to it.
   @MainActor func checkCodeIsInSight(_ app: XCUIApplication, _ look: String) {
     let code = app.secureTextFields.firstMatch, confirm = app.buttons["Confirm approval"], top = app.navigationBars["Confirm approval"]
     let padding: CGFloat = 12
+    // Until the box is whole in sight, the button that leads to it stands there instead.
+    guard confirm.waitForExistence(timeout: 10) else { return XCTFail("\(look): the page doesn't get to the code") }
     func isInSight() -> Bool {
       code.frame.maxY + padding <= confirm.frame.minY - padding + 1 && code.frame.minY - padding >= top.frame.maxY - 1
     }

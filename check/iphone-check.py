@@ -21,7 +21,7 @@ arguments = arguments.parse_args()
 if arguments.screens == "app":
     # The app takes longer to build than the demo.
     folder, project, scheme, bundle_name, suite, limit = here.parent, "Factory", "FactoryPhone", "PhoneUITests", "PhoneScreenChecks", 900
-    expected = {"testDarkNormal", "testPaperLargest"}
+    expected = {f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code")}
 else:
     folder, project, scheme, bundle_name, suite, limit = here / "DemoPhone", "DemoPhone", "DemoPhone", "DemoPhoneUITests", "DemoPhoneUITests", 300
     expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether"}
@@ -129,6 +129,7 @@ def main():
         run("xcodebuild", action, "-project", folder / f"{project}.xcodeproj", "-scheme", scheme, "-jobs", "4",
             "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", build,
             "-resultBundlePath", bundle, "-parallel-testing-enabled", "NO",
+            "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "300",
             f"-only-testing:{bundle_name}/{suite}", "CODE_SIGNING_ALLOWED=NO")
         verify(bundle)
     finally:

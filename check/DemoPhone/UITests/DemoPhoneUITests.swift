@@ -60,7 +60,7 @@ final class DemoPhoneUITests: XCTestCase {
         for _ in 0..<5 where !shown.isHittable { app.swipeUp() }
         XCTAssertTrue(shown.isHittable, "\(id) cannot be brought into view")
         // The system audit passes over text in the colour of its background, so look at the picture too.
-        XCTAssertGreaterThanOrEqual(try PhoneAudit.strongestContrast(in: shown), 4.5, "\(id) cannot be read")
+        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: shown), 4.5, "\(id) cannot be read")
       }
     }
     attach(app, name: "phone-walk-end.png")
@@ -80,7 +80,9 @@ final class DemoPhoneUITests: XCTestCase {
 
   func testAllFiveFaultsTogether() throws {
     let app = launch(faults: "all")
-    let (checked, findings) = try PhoneAudit.audit(app)
+    // Also what is not there, and a text where somebody has to be able to do something.
+    let (checked, findings) = try PhoneAudit.audit(app, required: ["demo.heading", "demo.gone"], controls: ["demo.submit", "demo.heading"])
+    XCTAssertEqual(findings.filter { $0.kind == .missing }.map(\.element), ["demo.gone", "demo.heading"], "\(findings)")
     XCTAssertGreaterThan(checked, 0)
     for fault in DemoFault.allCases {
       let kind = expectedKind(fault)

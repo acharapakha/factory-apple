@@ -35,8 +35,10 @@ case "$step" in
       echo '{"testNodes":[{"nodeType":"Test Suite","name":"Other","children":['
       echo '{"nodeType":"Test Case","name":"needsAFactory()","result":"Skipped"}]},'
       echo '{"nodeType":"Test Suite","name":"PhoneScreenChecks","children":['
-      echo '{"nodeType":"Test Case","name":"testDarkNormal()","result":"Passed"},'
-      echo '{"nodeType":"Test Case","name":"testPaperLargest()","result":"Passed"}]}]}'
+      for name in Queue Board Item Request Decision SignIn Start Approval; do
+        printf '{"nodeType":"Test Case","name":"test%s()","result":"Passed"},' "$name"
+      done
+      echo '{"nodeType":"Test Case","name":"testCode()","result":"Passed"}]}]}'
       exit
     fi
     echo '{"testNodes":[{"nodeType":"Test Suite","name":"DemoPhoneUITests","children":['

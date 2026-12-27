@@ -76,6 +76,7 @@ private struct ToneMarkAccessibility: ViewModifier {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
                 .accessibilityAddTraits(.isStaticText)
+                .accessibilityIdentifier("tone-mark")
         } else {
             content.accessibilityHidden(true)
         }
