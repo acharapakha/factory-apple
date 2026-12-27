@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Run the demo's screen checks on one disposable simulator. Every wait has an end, setup and cleanup included."""
+import contextlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+timeout = int(os.getenv("FACTORY_CHECK_TIMEOUT", "300"))
+deadline = time.monotonic() + timeout
+name = f"factory-check-iphone-{uuid.uuid4()}"
+signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+interrupted = False
+
+
+def interrupt(signum, frame):
+    global interrupted
+    interrupted = True
+
+
+def run(*args, cleanup=False):
+    """Run one tool until the deadline; cleanup has a limit of its own and is not interrupted."""
+    end = time.monotonic() + min(timeout, 60) if cleanup else deadline
+    # A process group of its own, so that the tool's children stop with it.
+    with tempfile.TemporaryFile() as output:
+        child = subprocess.Popen(args, stdout=output, start_new_session=True)
+        problem = None
+        while not problem and child.poll() is None:
+            if interrupted and not cleanup:
+                problem = "Interrupted"
+            elif time.monotonic() >= end:
+                problem = "Timed out"
+            time.sleep(0.05)
+        if problem:
+            with contextlib.suppress(OSError):  # It may have ended just now.
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait(timeout=5)
+        elif child.returncode:
+            problem = f"Exit {child.returncode}"
+        output.seek(0)
+        text = output.read().decode(errors="replace")
+        if problem:
+            print(text, file=sys.stderr)
+            raise RuntimeError(f"{problem}: {' '.join(map(str, args))}")
+        return text.strip()
+
+
+def ours():
+    groups = json.loads(run("xcrun", "simctl", "list", "devices", "-j", cleanup=True))["devices"]
+    return [d["udid"] for group in groups.values() for d in group if d["name"] == name]
+
+
+def remove(udid):
+    """Delete the simulator. Only the list of devices tells whether that worked."""
+    found = [udid] if udid else []
+    try:
+        # A create that was stopped can still register its device a moment later.
+        end = time.monotonic() + min(timeout, 10)
+        while not found and time.monotonic() < end:
+            found = ours()
+            time.sleep(0.5)
+        for device in found:
+            for step in ("shutdown", "delete"):
+                try:
+                    run("xcrun", "simctl", step, device, cleanup=True)
+                except RuntimeError as error:
+                    print(error, file=sys.stderr)
+        left = ours()
+    except Exception as error:
+        raise RuntimeError(f"Simulator may be left behind: {name} {found}: {error}") from error
+    if left:
+        raise RuntimeError(f"Simulator left behind: {name} {left}")
+
+
+def verify(bundle):
+    expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone",
+                "testAllFiveFaultsTogether"}
+    nodes = json.loads(run("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))["testNodes"]
+    passed = set()
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node.get("children", []))
+        if node["nodeType"] == "Test Case":
+            if node.get("result") != "Passed":  # Also a skipped test proves nothing.
+                raise RuntimeError(f"{node['name']}: {node.get('result')}, see {bundle}")
+            passed.add(node["name"].removesuffix("()"))
+    if expected - passed:
+        raise RuntimeError(f"Missing tests: {sorted(expected - passed)}")
+    print(f"Passed {len(passed)} tests with zero skips")
+
+
+def main():
+    demo = Path(__file__).resolve().parent / "DemoPhone"
+    build = Path(os.getenv("FACTORY_CHECK_DERIVED_DATA", demo / "DerivedData"))
+    action = "test-without-building" if os.getenv("FACTORY_CHECK_NO_BUILD") == "1" else "test"
+    bundle = build / f"{name}.xcresult"
+    phone = os.getenv("FACTORY_CHECK_SIM_TYPE")
+    if not phone:
+        types = json.loads(run("xcrun", "simctl", "list", "devicetypes", "-j"))["devicetypes"]
+        phones = [d for d in types if d.get("productFamily") == "iPhone"]
+        pro = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
+        phone = (pro or phones)[-1]["identifier"]
+
+    udid = ""
+    try:
+        udid = run("xcrun", "simctl", "create", name, phone)
+        print(f"Created {name} ({udid}), results in {bundle}", flush=True)
+        run("xcrun", "simctl", "boot", udid)
+        run("xcrun", "simctl", "bootstatus", udid, "-b")
+        run("xcodebuild", action, "-project", demo / "DemoPhone.xcodeproj", "-scheme", "DemoPhone", "-jobs", "4",
+            "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", build,
+            "-resultBundlePath", bundle, "-parallel-testing-enabled", "NO",
+            "-only-testing:DemoPhoneUITests", "CODE_SIGNING_ALLOWED=NO")
+        verify(bundle)
+    finally:
+        remove(udid)
+
+
+for sig in signals:
+    signal.signal(sig, interrupt)
+try:
+    main()
+    if interrupted:
+        raise RuntimeError("Interrupted")
+except Exception as error:
+    # A failed cleanup must not hide what failed before it.
+    while error:
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        error = error.__cause__ or error.__context__
+    sys.exit(1)
