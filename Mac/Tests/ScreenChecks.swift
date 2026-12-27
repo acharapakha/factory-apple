@@ -94,7 +94,7 @@
           #expect(
             try ScreenAudit.audit(stage: stage, controls: shown.required.controls).findings == [], "filled \(theme) \(text)")
         }
-        if let folder = ProcessInfo.processInfo.environment["FACTORY_PICTURES"] {
+        if let folder = ProcessInfo.processInfo.environment["CHECK_PICTURES"] {
           try stage.pngData().write(
             to: URL(filePath: folder).appending(path: "check-\(shown)-\(theme)-\(text)-\(Int(height)).png"))
         }

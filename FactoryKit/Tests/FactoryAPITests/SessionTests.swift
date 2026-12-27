@@ -808,6 +808,29 @@ private final class Gate: Sendable {
   if case .signedOut(nil) = session.state {} else { Issue.record("\(session.state)") }
 }
 
+/// Why: each login that the Keychain keeps waiting held a thread that all tasks share. On a machine with three processors
+/// three of them stopped the whole app.
+@MainActor @Test(.timeLimit(.minutes(1))) func loginsThatAreBeingKeptHoldNobodyElseUp() async throws {
+  let server = try await Gate().serve()
+  let devices = try (0...ProcessInfo.processInfo.activeProcessorCount).map { _ in try Device() }
+  defer { devices.forEach { $0.clear() } }
+  let pauses = devices.map { _ in Pause() }
+  var entering: [Task<Void, Never>] = []
+  for (device, pause) in zip(devices, pauses) {
+    let session = await device.start()
+    device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
+    entering.append(Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") })
+  }
+  // Waits on the main thread alone. It is not one of those that are shared, so this test goes on in any case.
+  func areAllWaiting() -> Bool { pauses.allSatisfy { $0.isReached.withLock { $0 } } }
+  for _ in 0..<400 where !areAllWaiting() {
+    await withCheckedContinuation { next in DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { next.resume() } }
+  }
+  #expect(areAllWaiting())
+  for pause in pauses { pause.goOn.signal() }
+  for task in entering { await task.value }
+}
+
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.
 @MainActor @Test func noDeskStaysWithoutItsLogin() async throws {
   let server = try await Gate().serve()
