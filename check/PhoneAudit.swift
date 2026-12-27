@@ -8,6 +8,12 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
   var description: String { "[\(kind.rawValue)] \(element): \(detail)" }
 }
 
+/// An audit of the system that didn't come back. The app must start again before the next one.
+struct PhoneAuditStalled: Error, CustomStringConvertible {
+  let audit: String; let limit: TimeInterval
+  var description: String { "The system's \(audit) audit did not end within \(limit) s" }
+}
+
 /// The checks of an iPhone screen, for the UI tests of the demo and of the app. Both projects take this one file.
 @MainActor enum PhoneAudit {
   nonisolated static let noName = "Control has no accessible name"
@@ -78,10 +84,34 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
     return words.map { words.count > 1 && $0.isNarrow ? $0.contrast * 1.5 : $0.contrast }.min() ?? whole.ratio
   }
 
+  /// Why the limit: the contrast audit once computed on for minutes, and the whole test ran out of time without a word.
+  private static func systemAudit(
+    _ name: String, of app: XCUIApplication, for types: XCUIAccessibilityAuditType, limit: TimeInterval,
+    _ handler: @escaping @MainActor (XCUIAccessibilityAuditIssue) -> Bool
+  ) throws {
+    let start = ContinuousClock.now, ended = XCTestExpectation(description: "\(name) audit")
+    var result: Result<Void, any Error> = .failure(PhoneAuditStalled(audit: name, limit: limit))
+    // Inside of this wait: when it runs out, XCTest also ends the wait of the audit in it.
+    let audit = Timer(timeInterval: 0, repeats: false) { _ in
+      MainActor.assumeIsolated {
+        result = Result { try app.performAccessibilityAudit(for: types) { issue in MainActor.assumeIsolated { handler(issue) } } }
+        ended.fulfill()
+      }
+    }
+    RunLoop.main.add(audit, forMode: .common)
+    _ = XCTWaiter.wait(for: [ended], timeout: limit)
+    let time = ContinuousClock.now - start
+    print("Audit \(name): \(time)")
+    // A wait that XCTest ended comes back as an error of the audit.
+    if case .failure = result, time >= .seconds(limit) { throw PhoneAuditStalled(audit: name, limit: limit) }
+    try result.get()
+  }
+
   /// `required` is what the screen must show and `controls` what somebody must be able to use there: an identifier, a
   /// label or a value, or with a `*` at its end how one begins. An audit says nothing about what is not there.
   static func audit(
-    _ app: XCUIApplication, required: Set<String> = [], controls: Set<String> = [], isLargest: Bool = false
+    _ app: XCUIApplication, required: Set<String> = [], controls: Set<String> = [], isLargest: Bool = false,
+    limit: TimeInterval = 60
   ) throws -> (checked: Int, findings: [PhoneFinding]) {
     var findings: [PhoneFinding] = []
     // First, because the system's audit scrolls the page.
@@ -107,8 +137,8 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
         || covered.contains { $0.intersects(frame) && (isText || !$0.contains(frame)) }
     }
     var pale: [(XCUIElement, PhoneFinding)] = []
-    for pass in [.contrast, types] {
-      try app.performAccessibilityAudit(for: pass) { issue in
+    for (name, pass) in [("contrast", .contrast), ("layout", types)] {
+      try systemAudit(name, of: app, for: pass, limit: limit) { issue in
         let el =
           issue.element.map { !$0.identifier.isEmpty ? $0.identifier : (!$0.label.isEmpty ? $0.label : "unknown") } ?? "unknown"
         let kind: PhoneFaultKind =

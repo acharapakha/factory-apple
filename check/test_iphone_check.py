@@ -28,7 +28,7 @@ case "$step" in
     echo ']}}' ;;
   build)
     [[ $fault != signal ]] || kill -TERM "$PPID"
-    suite=DemoPhoneUITests names="testEachPlantedFaultAlone testCleanScreenAcrossThemesTextSizesAndWalk testAllFiveFaultsTogether"
+    suite=DemoPhoneUITests names="testEachPlantedFaultAlone testCleanScreenAcrossThemesTextSizesAndWalk testAuditThatDoesNotEndIsNamed testAllFiveFaultsTogether"
     if [[ $fault == app ]]; then suite=PhoneScreenChecks names=$app; fi
     for name in $names; do
       end=passed

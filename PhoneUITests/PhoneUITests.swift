@@ -177,7 +177,9 @@ nonisolated final class PhoneUITests: XCTestCase {
     // The list draws only what is in sight, and a ticket that waits stands far down.
     let ticket = app.buttons.matching(NSPredicate(format: "label CONTAINS 'LIB-51,'")).firstMatch
     XCTAssertTrue(app.staticTexts["Board"].firstMatch.waitForExistence(timeout: 10))
-    for _ in 0..<12 where !(ticket.exists && ticket.isHittable) { app.swipeUp() }
+    // By its place and not by `isHittable`: while the list still builds the row anew, that question ends the test.
+    let bar = app.tabBars.firstMatch.frame
+    for _ in 0..<12 where !(ticket.exists && ticket.frame.midY < bar.minY) { app.swipeUp() }
     tap(ticket)
     // The row says both to VoiceOver. The texts inside it have no value.
     let dependency = app.staticTexts.matching(

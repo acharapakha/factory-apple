@@ -68,35 +68,24 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     continueAfterFailure = true
     let screen = try XCTUnwrap(Self.screens.first { $0.name == name })
     for (theme, isLargest) in [("solarized-dark", false), ("paper", true)] {
-      let app = XCUIApplication()
-      app.launchArguments =
-        screen.arguments + ["-theme", theme]
-        + (isLargest ? ["-textSize", "ax5"] : [])
-      // Before the launch: when that fails, the app must not stay behind.
-      addTeardownBlock { @MainActor in app.terminate() }
-      app.launch()
-      // In normal text all of a ticket has room.
-      for title in screen.taps where !(title == "Read on" && name == "start" && !isLargest) {
-        let button = app.buttons[title].firstMatch
-        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 10), "\(screen.name): no \(title)")
-        if title == "Read on" { readOn(app) } else { button.tap() }
+      var app = open(screen, theme: theme, isLargest: isLargest)
+      let look = "\(name)-\(theme)-\(isLargest ? "largest" : "normal")"
+      func audit() throws -> (checked: Int, findings: [PhoneFinding]) {
+        try PhoneAudit.audit(app, required: screen.texts, controls: screen.controls, isLargest: isLargest)
       }
-      let ready = app.staticTexts[screen.ready].firstMatch
-      XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: 10), "\(screen.name): no \(screen.ready)")
-      let picture = XCTAttachment(screenshot: app.screenshot())
-      picture.name = "\(screen.name)-\(theme)-\(isLargest ? "largest" : "normal")"
-      picture.lifetime = .deleteOnSuccess
-      add(picture)
-      // Before the audit, which scrolls the page.
-      if screen.name == "code" { checkCodeIsInSight(app, picture.name ?? "") }
-      let (checked, findings) = try PhoneAudit.audit(app, required: screen.texts, controls: screen.controls, isLargest: isLargest)
+      let checked: Int, findings: [PhoneFinding]
+      do { (checked, findings) = try audit() } catch let stall as PhoneAuditStalled {
+        print("\(look): \(stall). Once more after a restart of the app.")
+        app = open(screen, theme: theme, isLargest: isLargest)
+        (checked, findings) = try audit()
+      }
       XCTAssertGreaterThan(checked, 3)
-      XCTAssertEqual(findings.filter { !Self.isAccepted($0, on: screen.name) }, [], picture.name ?? "")
+      XCTAssertEqual(findings.filter { !Self.isAccepted($0, on: screen.name) }, [], look)
       if name == "board" {
         // The list makes a card only when it comes into sight, and in the largest text the first is far down.
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-34, Ticket title'")).firstMatch
         for _ in 0..<10 where !card.exists { app.swipeUp() }
-        XCTAssertTrue(card.exists, "No card, \(picture.name ?? "")")
+        XCTAssertTrue(card.exists, "No card, \(look)")
       }
       if name == "sign-in" {
         // Only then the button is on, and what is off is not judged by its colors.
@@ -107,9 +96,35 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         let button = app.buttons["Sign in"]
         for _ in 0..<5 where !button.isHittable { app.swipeUp() }
         XCTAssertTrue(button.isEnabled && button.isHittable)
-        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, picture.name ?? "")
+        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, look)
       }
     }
+  }
+
+  /// Starts the app and leads to the screen. The picture is taken here, before the audit, which scrolls the page.
+  @MainActor private func open(_ screen: Screen, theme: String, isLargest: Bool) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments =
+      screen.arguments + ["-theme", theme]
+      + (isLargest ? ["-textSize", "ax5"] : [])
+    // Before the launch: when that fails, the app must not stay behind.
+    addTeardownBlock { @MainActor in app.terminate() }
+    app.launch()
+    // In normal text all of a ticket has room.
+    for title in screen.taps where !(title == "Read on" && screen.name == "start" && !isLargest) {
+      let button = app.buttons[title].firstMatch
+      XCTAssertTrue(button.exists || button.waitForExistence(timeout: 10), "\(screen.name): no \(title)")
+      if title == "Read on" { readOn(app) } else { button.tap() }
+    }
+    let ready = app.staticTexts[screen.ready].firstMatch
+    XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: 10), "\(screen.name): no \(screen.ready)")
+    let picture = XCTAttachment(screenshot: app.screenshot())
+    picture.name = "\(screen.name)-\(theme)-\(isLargest ? "largest" : "normal")"
+    picture.lifetime = .deleteOnSuccess
+    add(picture)
+    // Before the audit, which scrolls the page.
+    if screen.name == "code" { checkCodeIsInSight(app, picture.name ?? "") }
+    return app
   }
 
   /// What is right although the audit reports it. Each names the elements and why.

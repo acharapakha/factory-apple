@@ -98,4 +98,11 @@ final class DemoPhoneUITests: XCTestCase {
         "Missing \(kind) on \(fault.elementID) in \(findings)")
     }
   }
+
+  func testAuditThatDoesNotEndIsNamed() throws {
+    let app = launch()
+    XCTAssertThrowsError(try PhoneAudit.audit(app, limit: 0.01)) { XCTAssertTrue($0 is PhoneAuditStalled, "\($0)") }
+    app.launch()
+    XCTAssertEqual(try PhoneAudit.audit(app).findings, [], "Unexpected findings after the restart")
+  }
 }
