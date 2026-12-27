@@ -128,20 +128,27 @@ final class SavedCommands: Sendable {
     values.isExcludedFromBackup = true
     try root.setResourceValues(values)
     let file = own.appending(path: file(note.id))
-    try JSONEncoder().encode(note).write(to: file, options: [.atomic, .completeFileProtection])
+    // Not `.atomic`: that leaves a file under a name that nobody knows when the app ends in between.
+    let new = file.appendingPathExtension("new")
+    try JSONEncoder().encode(note).write(to: new, options: .completeFileProtection)
+    guard rename(new.path(percentEncoded: false), file.path(percentEncoded: false)) == 0 else { throw SourceProblem.loginUnavailable }
     // The command leaves only when its note would survive a power cut.
     let handle = try FileHandle(forUpdating: file)
     defer { try? handle.close() }
     try handle.synchronize()
   }
   func remove(_ command: FactoryCommand) throws { try change { try Self.remove(own.appending(path: file(command.id))) } }
-  /// What the login with this mark has sent, to every project. A write that was cut off leaves a note under another name.
+  /// What the login with this mark has sent, to every project. Nothing else in this folder is looked at.
   static func removeAll(of mark: String, in root: URL) throws {
     guard try root.isFolder() else { return }
     let files = FileManager.default
-    for folder in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) where try folder.isFolder() {
-      for file in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where try !file.isFolder() {
-        guard let data = file.pathExtension == "json" ? try Data(contentsOf: file) : try? Data(contentsOf: file) else { continue }
+    for folder in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+    where try folder.lastPathComponent.wholeMatch(of: /[0-9a-f]{64}/) != nil && folder.isFolder() {
+      for file in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+        // A write that was cut off. Its command never left, or has its whole note beside it.
+        if file.pathExtension == "new" { try remove(file) }
+        guard try file.pathExtension == "json" && !file.isFolder() else { continue }
+        let data = try Data(contentsOf: file)
         if (try? JSONDecoder().decode(Note.self, from: data))?.login == mark { try remove(file) }
       }
     }

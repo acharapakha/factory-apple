@@ -1,11 +1,12 @@
 import FactoryModel
 import Foundation
+import Synchronization
 
 /// Asks one factory over HTTP. It follows no redirect and keeps no cookie and no answer.
 struct Transport: Sendable {
   let address: URL
   let logins: any LoginStore
-  private let session: URLSession
+  private let line: Line
   /// Called when the factory says that the login is not valid, or no longer.
   private let onRefusedLogin: @Sendable () -> Void
 
@@ -22,8 +23,11 @@ struct Transport: Sendable {
     configuration.urlCache = nil
     configuration.httpCookieStorage = nil
     configuration.httpShouldSetCookies = false
-    session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
+    line = Line(URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil))
   }
+
+  /// Ends what is on its way. Nothing is sent any more, also not what has its login already.
+  func end() { line.end() }
 
   func ask<Answer>(_ read: Read<Answer>, by deadline: ContinuousClock.Instant = .now + .seconds(10))
     async throws(SourceProblem) -> Answer
@@ -34,6 +38,7 @@ struct Transport: Sendable {
     case .answered(_, "application/problem+json", let data): throw code(data).flatMap(Self.problem) ?? .noAnswer
     case .answered, .nothing: throw .noAnswer
     case .notConnected, .cutOff: throw .offline
+    case .over: throw .signedOut
     }
   }
 
@@ -78,6 +83,7 @@ struct Transport: Sendable {
       return .refused(code: code)
     case .answered, .nothing, .cutOff: return .lost
     case .notConnected: return .notSent(.offline)
+    case .over: return .notSent(.signedOut)
     }
   }
 
@@ -106,22 +112,30 @@ struct Transport: Sendable {
     case notConnected
     /// There was one, and it ended without an answer.
     case cutOff
+    /// The transport had ended before, so nothing was sent.
+    case over
     case nothing
   }
   private func exchange(_ request: URLRequest, by deadline: ContinuousClock.Instant) async -> Exchange {
     // The session's own limit begins anew with each part of an answer, so it would not end one that only trickles in.
-    let asking = Task { [session] in try await session.data(for: request) }
+    let (answers, answer) = AsyncThrowingStream<(Data, URLResponse), any Error>.makeStream()
+    let asking = line.start(request) { data, response, error in
+      if let data, let response { answer.yield((data, response)) }
+      answer.finish(throwing: error)
+    }
+    guard let asking else { return .over }
     let ending = Task {
       try await Task.sleep(until: deadline)
       asking.cancel()
     }
     defer { ending.cancel() }
     do {
-      let (data, response) = try await withTaskCancellationHandler {
-        try await asking.value
+      let found = try await withTaskCancellationHandler {
+        try await answers.first { _ in true }
       } onCancel: {
         asking.cancel()
       }
+      guard let (data, response) = found else { return .nothing }
       if let response = response as? HTTPURLResponse {
         return .answered(response.statusCode, response.mimeType?.lowercased(), data)
       }
@@ -160,6 +174,27 @@ struct Transport: Sendable {
     }
     return decoder
   }()
+}
+
+/// Either a request begins before the end, and is ended with it, or it doesn't begin.
+private final class Line: Sendable {
+  private let session: URLSession
+  private let isOver = Mutex(false)
+  init(_ session: URLSession) { self.session = session }
+  func start(
+    _ request: URLRequest, _ done: @escaping @Sendable (Data?, URLResponse?, (any Error)?) -> Void
+  ) -> URLSessionDataTask? {
+    isOver.withLock { isOver in
+      if isOver { return nil }
+      let task = session.dataTask(with: request, completionHandler: done)
+      task.resume()
+      return task
+    }
+  }
+  func end() {
+    isOver.withLock { $0 = true }
+    session.invalidateAndCancel()
+  }
 }
 
 /// The login belongs to one address. Another one never gets it.
