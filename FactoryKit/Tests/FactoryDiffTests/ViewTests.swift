@@ -145,9 +145,11 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
 /// Why: a row that is lower than its text hides the end of a line.
 @MainActor @Test func everyRowIsAsHighAsItsText() async {
   let texts = [
-    "", "short", String(repeating: "x", count: 998) + "é", String(repeating: "word and  more ", count: 40), String(repeating: " ", count: 300) + "after", String(repeating: "日本語 ", count: 50),
+    "", "short", String(repeating: "x", count: 998) + "é", String(repeating: "word and  more ", count: 40),
+    String(repeating: " ", count: 300) + "after", String(repeating: "日本語 ", count: 50),
     String(repeating: "\u{2009}", count: 80), "end" + String(repeating: " ", count: 200),
-    String(repeating: "é", count: 90), "\t" + String(repeating: "👩‍💻", count: 60), String(repeating: "x", count: 5_000), "\u{FDFD}\u{FDFD}\u{FDFD}",
+    String(repeating: "é", count: 90), "\t" + String(repeating: "👩‍💻", count: 60), String(repeating: "x", count: 5_000),
+    "\u{FDFD}\u{FDFD}\u{FDFD}",
   ]
   let change = DiffChange(Data(lines(texts.count) { texts[$0] }.utf8))
   for size in [DynamicTypeSize.xSmall, .large, .accessibility5] {
@@ -164,7 +166,8 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
           $0 + $1.boundingRect(with: space, options: .usesLineFragmentOrigin, context: nil).height
         }
         #expect(layout.height(row, rows) >= needed.rounded(.down), "row \(index), width \(width), \(size)")
-        #expect(layout.height(row, rows) <= max(needed + 24 + layout.look.lineHeight, 44), "row \(index), width \(width), \(size)")
+        #expect(
+          layout.height(row, rows) <= max(needed + 24 + layout.look.lineHeight, 44), "row \(index), width \(width), \(size)")
       }
     }
   }
@@ -274,7 +277,8 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
 
 @MainActor @Test func aHitInBinaryContentOpensIt() async {
   let screen = await Screen(
-    "diff --git a/f b/f\nindex \(String(repeating: "a", count: 40))..\(String(repeating: "b", count: 40)) 100644\nGIT binary patch\nliteral 1\nARMED!\n\nliteral 0\nHcmV?d00001\n\n")
+    "diff --git a/f b/f\nindex \(String(repeating: "a", count: 40))..\(String(repeating: "b", count: 40)) 100644\nGIT binary patch\nliteral 1\nARMED!\n\nliteral 0\nHcmV?d00001\n\n"
+  )
   #expect(screen.top(.line(4)) == nil)
   await screen.find("armed")
   #expect(screen.marked(.line(4)) == ["ARMED"])
@@ -347,7 +351,9 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
     let screen = await Screen(lines(3) { [String(repeating: "z", count: 3_000), "one", "two"][$0] })
     screen.list.pasteboard = .withUniqueName()
     var provider: UIContextMenuActionProvider?
-    screen.list.configuration = { provider = $0; return UIContextMenuConfiguration(actionProvider: $0) }
+    screen.list.configuration = {
+      provider = $0; return UIContextMenuConfiguration(actionProvider: $0)
+    }
     let path = try #require(screen.list.path(.line(6)))
     let menu = screen.list.tableView(screen.list, contextMenuConfigurationForRowAt: path, point: .zero)
     #expect(menu != nil)
@@ -394,7 +400,7 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
 /// Why: a line with the word "empty" and one with nothing must not sound the same, and a press must do what it says.
 @MainActor @Test func theRowsThatAreHeardAndPressed() async throws {
   let screen = await Screen(lines(5) { ["", "empty", "   ", "only 3 spaces", String(repeating: "z", count: 1_500)][$0] })
-  func row(_ line: Int) throws -> DiffRowView { 
+  func row(_ line: Int) throws -> DiffRowView {
     let top = try #require(screen.top(.line(line)))
     return try #require(screen.seen(at: top + 5))
   }
@@ -472,7 +478,8 @@ extension DiffRowView {
   func view(_ word: String) -> DiffView { DiffView(bytes: Data(lines(1) { _ in word }.utf8)) }
   let frame = CGRect(x: 0, y: 0, width: 400, height: 500)
   #if canImport(AppKit)
-    let host = NSHostingView(rootView: view("first")), window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    let host = NSHostingView(rootView: view("first")),
+      window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = host
     func settle() { host.layoutSubtreeIfNeeded() }
     func show(_ next: DiffView) { host.rootView = next }

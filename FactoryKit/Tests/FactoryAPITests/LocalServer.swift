@@ -71,7 +71,8 @@ final class LocalServer: Sendable {
       let all = before + (data ?? Data())
       if let end = all.firstRange(of: Data("\r\n\r\n".utf8)) {
         let head = String(decoding: all[..<end.lowerBound], as: UTF8.self) + "\r\n"
-        let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
+        let length =
+          head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
           .flatMap { Int($0.split(separator: " ").last ?? "") } ?? 0
         let body = Data(all[end.upperBound...])
         if body.count >= length {

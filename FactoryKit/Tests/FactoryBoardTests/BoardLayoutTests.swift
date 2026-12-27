@@ -23,7 +23,9 @@ struct BoardLayoutTests {
   }
 
   private static func makeQueue(_ tickets: [TicketQueue.Ticket], at: Date = referenceNow) -> TicketQueue {
-    TicketQueue(answer: .init(at: at, tickets: tickets, isComplete: true), failure: nil, isAsking: false, canRefreshFrom: nil, source: "linear")
+    TicketQueue(
+      answer: .init(at: at, tickets: tickets, isComplete: true), failure: nil, isAsking: false, canRefreshFrom: nil,
+      source: "linear")
   }
 
   private static func emptyBoard(at: Date = referenceNow) -> Board {
@@ -55,22 +57,27 @@ struct BoardLayoutTests {
   @Test func fiveColumnsDirectCountsAndVoiceOverDescription() throws {
     let now = Self.referenceNow
     let records = [
-      ItemRecord(id: "item-1", ticket: "TK-1", title: "Stuck item", startedAt: now.addingTimeInterval(-900),
-                 facts: ItemFacts(state: .known(.parkedRuntime), lastChange: now.addingTimeInterval(-600))),
-      ItemRecord(id: "item-2", ticket: "TK-2", title: "Running item", startedAt: now.addingTimeInterval(-300),
-                 facts: ItemFacts(state: .known(.running), lastChange: now.addingTimeInterval(-60), stage: "implement",
-                                  tasks: [.init(state: "running", phase: .known(.inTurn))])),
-      ItemRecord(id: "item-3", ticket: "TK-3", title: "Prior failed attempt", startedAt: now.addingTimeInterval(-1_800),
-                 facts: ItemFacts(state: .known(.failed), lastChange: now.addingTimeInterval(-1_200))),
+      ItemRecord(
+        id: "item-1", ticket: "TK-1", title: "Stuck item", startedAt: now.addingTimeInterval(-900),
+        facts: ItemFacts(state: .known(.parkedRuntime), lastChange: now.addingTimeInterval(-600))),
+      ItemRecord(
+        id: "item-2", ticket: "TK-2", title: "Running item", startedAt: now.addingTimeInterval(-300),
+        facts: ItemFacts(
+          state: .known(.running), lastChange: now.addingTimeInterval(-60), stage: "implement",
+          tasks: [.init(state: "running", phase: .known(.inTurn))])),
+      ItemRecord(
+        id: "item-3", ticket: "TK-3", title: "Prior failed attempt", startedAt: now.addingTimeInterval(-1_800),
+        facts: ItemFacts(state: .known(.failed), lastChange: now.addingTimeInterval(-1_200))),
     ]
     let board = Board(project: "harbor", asOf: now, records: records, hasOlder: false, approvals: [], knowsAllApprovals: true)
-    let queue = Self.makeQueue([
-      Self.makeTicket("TK-3", priority: .urgent),
-      Self.makeTicket("TK-4", priority: .high, deps: [("TK-3", .open)]),
-      Self.makeTicket("TK-5", priority: .medium, deps: [("TK-4", .open)]),
-      Self.makeTicket("TK-6", priority: .low, deps: [("TK-7", .open), ("TK-99", .unknown)]),
-      Self.makeTicket("TK-7", priority: .low, deps: [("TK-6", .open)]),
-    ], at: now.addingTimeInterval(-60))
+    let queue = Self.makeQueue(
+      [
+        Self.makeTicket("TK-3", priority: .urgent),
+        Self.makeTicket("TK-4", priority: .high, deps: [("TK-3", .open)]),
+        Self.makeTicket("TK-5", priority: .medium, deps: [("TK-4", .open)]),
+        Self.makeTicket("TK-6", priority: .low, deps: [("TK-7", .open), ("TK-99", .unknown)]),
+        Self.makeTicket("TK-7", priority: .low, deps: [("TK-6", .open)]),
+      ], at: now.addingTimeInterval(-60))
 
     let projection = BoardProjection.make(board: .fresh(board, readAt: now), queue: .fresh(queue, readAt: now), now: now)
     #expect(projection.columns[BoardColumn.needsYou.rawValue].map(\.id) == ["TK-1"])
@@ -82,7 +89,9 @@ struct BoardLayoutTests {
     #expect(projection.cardsByID["TK-3"]?.holdsUp == ["TK-4"] && projection.cardsByID["TK-4"]?.holdsUp == ["TK-5"])
 
     let spoken = try #require(projection.cardsByID["TK-6"]).accessibilityDescription
-    #expect(spoken.contains("Priority: low") && spoken.contains("TK-6, TK-7") && spoken.contains("TK-99") && spoken.contains("Its state is unknown"))
+    #expect(
+      spoken.contains("Priority: low") && spoken.contains("TK-6, TK-7") && spoken.contains("TK-99")
+        && spoken.contains("Its state is unknown"))
   }
 
   /// Why: each card must stand at its current index in tracker order without retained obsolete rows.
@@ -90,14 +99,21 @@ struct BoardLayoutTests {
     let now = Self.referenceNow
     let board = Self.emptyBoard()
     let model = BoardModel()
-    await model.update(board: .fresh(board, readAt: now),
-                       queue: .fresh(Self.makeQueue([Self.makeTicket("T-1", priority: .high), Self.makeTicket("T-2"), Self.makeTicket("T-3", priority: .low)]), readAt: now),
-                       now: now, pictureWidth: 1280)
+    await model.update(
+      board: .fresh(board, readAt: now),
+      queue: .fresh(
+        Self.makeQueue([Self.makeTicket("T-1", priority: .high), Self.makeTicket("T-2"), Self.makeTicket("T-3", priority: .low)]),
+        readAt: now),
+      now: now, pictureWidth: 1280)
     #expect(model.scene?.cells["T-3"] == BoardCell(column: BoardColumn.ready.rawValue, row: 2))
 
-    await model.update(board: .fresh(board, readAt: now),
-                       queue: .fresh(Self.makeQueue([Self.makeTicket("T-0", priority: .urgent), Self.makeTicket("T-3", priority: .low)], at: now.addingTimeInterval(5)), readAt: now),
-                       now: now, pictureWidth: 1280)
+    await model.update(
+      board: .fresh(board, readAt: now),
+      queue: .fresh(
+        Self.makeQueue(
+          [Self.makeTicket("T-0", priority: .urgent), Self.makeTicket("T-3", priority: .low)], at: now.addingTimeInterval(5)),
+        readAt: now),
+      now: now, pictureWidth: 1280)
     let scene = try #require(model.scene)
     #expect(scene.cells["T-0"] == BoardCell(column: BoardColumn.ready.rawValue, row: 0))
     #expect(scene.cells["T-3"] == BoardCell(column: BoardColumn.ready.rawValue, row: 1) && scene.rowCount == 2)
@@ -107,7 +123,8 @@ struct BoardLayoutTests {
   @MainActor @Test func boardModelClockFreshnessTrailResetAndRefusalWipe() async {
     let t0 = Self.referenceNow
     let board = Self.emptyBoard(at: t0)
-    let linked = Self.makeQueue([Self.makeTicket("A-1", priority: .urgent), Self.makeTicket("A-2", priority: .high, deps: [("A-1", .open)])], at: t0)
+    let linked = Self.makeQueue(
+      [Self.makeTicket("A-1", priority: .urgent), Self.makeTicket("A-2", priority: .high, deps: [("A-1", .open)])], at: t0)
     let model = BoardModel()
     await model.update(board: .fresh(board, readAt: t0), queue: .fresh(linked, readAt: t0), now: t0, pictureWidth: 1280)
     #expect(model.projection.isCurrent)
@@ -115,16 +132,21 @@ struct BoardLayoutTests {
     model.choose("A-2")
     #expect(model.walk(.back) == "A-1" && model.walkTrail == ["A-2"])
 
-    await model.update(board: .fresh(board, readAt: t0), queue: .fresh(linked, readAt: t0), now: t0.addingTimeInterval(61), pictureWidth: 1280)
+    await model.update(
+      board: .fresh(board, readAt: t0), queue: .fresh(linked, readAt: t0), now: t0.addingTimeInterval(61), pictureWidth: 1280)
     #expect(!model.projection.isCurrent && model.projection.notices.contains { $0.id == "board-stale" })
 
-    let unlinked = Self.makeQueue([Self.makeTicket("A-1", priority: .urgent), Self.makeTicket("A-2", priority: .high)], at: t0.addingTimeInterval(65))
-    await model.update(board: .fresh(board, readAt: t0.addingTimeInterval(65)), queue: .fresh(unlinked, readAt: t0.addingTimeInterval(65)),
-                       now: t0.addingTimeInterval(65), pictureWidth: 1280)
+    let unlinked = Self.makeQueue(
+      [Self.makeTicket("A-1", priority: .urgent), Self.makeTicket("A-2", priority: .high)], at: t0.addingTimeInterval(65))
+    await model.update(
+      board: .fresh(board, readAt: t0.addingTimeInterval(65)), queue: .fresh(unlinked, readAt: t0.addingTimeInterval(65)),
+      now: t0.addingTimeInterval(65), pictureWidth: 1280)
     #expect(model.walkTrail.isEmpty)
 
     model.choose("A-1")
-    await model.update(board: .failed(.signedOut), queue: .fresh(unlinked, readAt: t0.addingTimeInterval(65)), now: t0.addingTimeInterval(66), pictureWidth: 1280)
+    await model.update(
+      board: .failed(.signedOut), queue: .fresh(unlinked, readAt: t0.addingTimeInterval(65)), now: t0.addingTimeInterval(66),
+      pictureWidth: 1280)
     #expect(model.selection == nil && model.scene == nil && model.projection.isEmpty)
   }
 
@@ -142,7 +164,8 @@ struct BoardLayoutTests {
   /// Why: dependency lines must stay inside gutters/gaps and never merge unrelated dependencies onto one segment.
   @Test func routedLinesNeverCrossAnyCard() {
     let (board, queue) = Self.stressInputs(ticketCount: 120, dependencyCount: 360)
-    let projection = BoardProjection.make(board: .fresh(board, readAt: Self.referenceNow), queue: .fresh(queue, readAt: Self.referenceNow), now: Self.referenceNow)
+    let projection = BoardProjection.make(
+      board: .fresh(board, readAt: Self.referenceNow), queue: .fresh(queue, readAt: Self.referenceNow), now: Self.referenceNow)
     let geometry = BoardGeometry.forWidth(1280)
     let scene = BoardLayout.buildScene(for: projection, geometry: geometry)
     let extraEdges = [
@@ -156,9 +179,11 @@ struct BoardLayoutTests {
     let insetCards = scene.cells.mapValues { geometry.rect(for: $0).insetBy(dx: 1, dy: 1) }
     for route in allRoutes {
       for (a, b) in zip(route.points, route.points.dropFirst()) {
-        let segment = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -0.1, dy: -0.1)
+        let segment = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(
+          dx: -0.1, dy: -0.1)
         let crossed = insetCards.first { $0.value.intersects(segment) }
-        #expect(crossed == nil, "Route \(route.edge.from.rawValue)->\(route.edge.to.rawValue) crossed \(crossed?.key.rawValue ?? "")")
+        #expect(
+          crossed == nil, "Route \(route.edge.from.rawValue)->\(route.edge.to.rawValue) crossed \(crossed?.key.rawValue ?? "")")
       }
     }
 
@@ -171,14 +196,18 @@ struct BoardLayoutTests {
     denseCells["M-1"] = BoardCell(column: 1, row: 0)
     denseCells["M-4A"] = BoardCell(column: 4, row: 1)
     denseCells["M-4B"] = BoardCell(column: 4, row: 2)
-    denseEdges.append(contentsOf: [BoardEdge(from: "M-1", to: "M-4A", isTrouble: false), BoardEdge(from: "L-0", to: "M-4B", isTrouble: false)])
+    denseEdges.append(contentsOf: [
+      BoardEdge(from: "M-1", to: "M-4A", isTrouble: false), BoardEdge(from: "L-0", to: "M-4B", isTrouble: false),
+    ])
 
     let denseRoutes = BoardLayout.route(edges: denseEdges, cells: denseCells, in: geometry)
     for group in [denseRoutes, allRoutes] {
       for i in 0..<group.count {
         for j in (i + 1)..<group.count where group[i].edge.from != group[j].edge.from && group[i].edge.to != group[j].edge.to {
-          #expect(!Self.routesShareSegment(group[i].points, group[j].points),
-                  "Unrelated routes \(group[i].edge.from)->\(group[i].edge.to) and \(group[j].edge.from)->\(group[j].edge.to) shared a segment")
+          #expect(
+            !Self.routesShareSegment(group[i].points, group[j].points),
+            "Unrelated routes \(group[i].edge.from)->\(group[i].edge.to) and \(group[j].edge.from)->\(group[j].edge.to) shared a segment"
+          )
         }
       }
     }
@@ -188,9 +217,15 @@ struct BoardLayoutTests {
     for (a1, b1) in zip(p1, p1.dropFirst()) {
       for (a2, b2) in zip(p2, p2.dropFirst()) {
         if abs(a1.y - b1.y) < 0.05 && abs(a2.y - b2.y) < 0.05 && abs(a1.y - a2.y) < 0.05,
-          min(max(a1.x, b1.x), max(a2.x, b2.x)) - max(min(a1.x, b1.x), min(a2.x, b2.x)) > 0.05 { return true }
+          min(max(a1.x, b1.x), max(a2.x, b2.x)) - max(min(a1.x, b1.x), min(a2.x, b2.x)) > 0.05
+        {
+          return true
+        }
         if abs(a1.x - b1.x) < 0.05 && abs(a2.x - b2.x) < 0.05 && abs(a1.x - a2.x) < 0.05,
-          min(max(a1.y, b1.y), max(a2.y, b2.y)) - max(min(a1.y, b1.y), min(a2.y, b2.y)) > 0.05 { return true }
+          min(max(a1.y, b1.y), max(a2.y, b2.y)) - max(min(a1.y, b1.y), min(a2.y, b2.y)) > 0.05
+        {
+          return true
+        }
       }
     }
     return false
@@ -220,7 +255,9 @@ struct BoardLayoutTests {
     let back = try #require(BoardWalker.step(.back, from: "A-3", in: scene, trail: []))
     #expect(back.target == "A-2" && back.trail == ["A-3"])
     let returned = try #require(BoardWalker.step(.ahead, from: back.target, in: scene, trail: back.trail))
-    #expect(returned.target == "A-3" && returned.trail.isEmpty && BoardWalker.step(.ahead, from: "A-1", in: scene, trail: [])?.target == "A-2")
+    #expect(
+      returned.target == "A-3" && returned.trail.isEmpty
+        && BoardWalker.step(.ahead, from: "A-1", in: scene, trail: [])?.target == "A-2")
 
     var (current, trail): (TicketKey, [TicketKey]) = ("C-1", [])
     for _ in 0..<10 {
@@ -230,7 +267,9 @@ struct BoardLayoutTests {
     }
 
     let unlinkedScene = BoardLayout.buildScene(
-      for: BoardProjection.make(board: .fresh(board, readAt: now), queue: .fresh(Self.makeQueue([Self.makeTicket("A-1"), Self.makeTicket("A-2")]), readAt: now), now: now),
+      for: BoardProjection.make(
+        board: .fresh(board, readAt: now),
+        queue: .fresh(Self.makeQueue([Self.makeTicket("A-1"), Self.makeTicket("A-2")]), readAt: now), now: now),
       geometry: .forWidth(1280)
     )
     #expect(BoardWalker.step(.ahead, from: "A-1", in: unlinkedScene, trail: ["A-2"]) == nil)
@@ -243,14 +282,15 @@ struct BoardLayoutTests {
 
     let geometry = BoardGeometry.forWidth(1440)
     let start = ContinuousClock.now
-    let projection = BoardProjection.make(board: .fresh(board, readAt: Self.referenceNow), queue: .fresh(queue, readAt: Self.referenceNow), now: Self.referenceNow)
+    let projection = BoardProjection.make(
+      board: .fresh(board, readAt: Self.referenceNow), queue: .fresh(queue, readAt: Self.referenceNow), now: Self.referenceNow)
     let scene = BoardLayout.buildScene(for: projection, geometry: geometry)
     let elapsed = ContinuousClock.now - start
     let ms = Double(elapsed.components.seconds) * 1_000.0 + Double(elapsed.components.attoseconds) / 1e15
 
     #expect(scene.cells.count == 500 && scene.routes.count == 1_500 && ms > 0.0)
     #if RELEASE_BUILD || !DEBUG
-    #expect(ms < 50.0, "Release scene build took \(ms) ms, expected < 50 ms")
+      #expect(ms < 50.0, "Release scene build took \(ms) ms, expected < 50 ms")
     #endif
   }
 }

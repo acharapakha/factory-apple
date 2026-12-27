@@ -22,7 +22,11 @@ extension Attention {
 extension Critical {
   var isCriticalOrUnknown: Bool { if case .notCritical = self { false } else { true } }
   var chipTitle: String? {
-    switch self { case .critical: "Critical change"; case .unknown: "Criticality unknown"; case .notCritical: nil }
+    switch self {
+    case .critical: "Critical change";
+    case .unknown: "Criticality unknown";
+    case .notCritical: nil
+    }
   }
 }
 
@@ -57,7 +61,8 @@ struct CommandBannerModel: Equatable {
 
   static func from(_ state: CommandState, problem: SourceProblem? = nil, isStuck: Bool = false) -> CommandBannerModel? {
     if state == .ready, let problem {
-      return .init(tone: .attention, title: "Saved requests could not be read",
+      return .init(
+        tone: .attention, title: "Saved requests could not be read",
         message: "\(problem.text) Nothing can be sent until this is read.", canAsk: true)
     }
     let stuck = isStuck ? " \(CommandController.stuckText)" : ""
@@ -66,13 +71,22 @@ struct CommandBannerModel: Equatable {
     case .sending(let c):
       .init(tone: .info, title: "Sending…", message: "\(c.action.text). Waiting for the factory.", isBusy: true)
     case .accepted(let c, let why?):
-      .init(tone: .attention, title: "Accepted by the factory", message: "\(c.action.text). \(why.textAfterAcceptance)", canAsk: true, canStopAsking: state.canGiveUp)
+      .init(
+        tone: .attention, title: "Accepted by the factory", message: "\(c.action.text). \(why.textAfterAcceptance)", canAsk: true,
+        canStopAsking: state.canGiveUp)
     case .accepted(let c, nil):
-      .init(tone: .active, title: "Accepted by the factory", message: "\(c.action.text). \(CommandAnswer.accepted.text)", isBusy: true, canStopAsking: state.canGiveUp)
+      .init(
+        tone: .active, title: "Accepted by the factory", message: "\(c.action.text). \(CommandAnswer.accepted.text)",
+        isBusy: true, canStopAsking: state.canGiveUp)
     case .answerUnknown(let c):
-      .init(tone: .attention, title: "No answer yet", message: "\(c.action.text). The connection dropped before an answer came. Asking what became of it.", isBusy: true, canStopAsking: state.canGiveUp)
+      .init(
+        tone: .attention, title: "No answer yet",
+        message: "\(c.action.text). The connection dropped before an answer came. Asking what became of it.", isBusy: true,
+        canStopAsking: state.canGiveUp)
     case .unresolved(let c, let why):
-      .init(tone: .attention, title: "Outcome unknown", message: "\(c.action.text). \(why.text)", canAsk: true, canStopAsking: state.canGiveUp)
+      .init(
+        tone: .attention, title: "Outcome unknown", message: "\(c.action.text). \(why.text)", canAsk: true,
+        canStopAsking: state.canGiveUp)
     case .done(let c):
       .init(tone: .success, title: "Done", message: "\(c.action.text). \(CommandAnswer.done.text)\(stuck)", canAcknowledge: true)
     case .refused(let c, let r):
@@ -121,7 +135,10 @@ struct CardHeader: View {
   var key: String?
   var body: some View {
     let stacked = dynamicTypeSize > .xLarge
-    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.xs)) : AnyLayout(HStackLayout(alignment: .center, spacing: FactorySpacing.sm))
+    let layout =
+      stacked
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.xs))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: FactorySpacing.sm))
     layout {
       FactoryStateChip(chip, tone: tone, showsIndicator: showsIndicator)
       if let meta { Text(verbatim: meta).factoryFont(.captionStrong).foregroundStyle(theme.textSecondary) }
@@ -158,9 +175,9 @@ struct PhoneSheet<Content: View, Bar: View>: View {
             withAnimation { proxy.scrollTo(PhoneField.place, anchor: .bottom) }
           }
       }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Go back", action: onClose) } }
+      .navigationTitle(title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Go back", action: onClose) } }
     }.presentationDetents([.large])
   }
 }
@@ -191,12 +208,21 @@ struct PhoneField: View {
       .frame(minHeight: FactoryMetrics.controlMin)
       // The whole box can be touched. Not by a larger shape of the field itself: with that the system takes it for in
       // reach when the bar at the bottom covers it, and doesn't scroll to it.
-      .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.surfaceAlt).onTapGesture { isWriting = true })
-      .overlay(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).strokeBorder(theme.borderControl, lineWidth: FactoryMetrics.borderWidth))
+      .background(
+        RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.surfaceAlt).onTapGesture {
+          isWriting = true
+        }
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).strokeBorder(
+          theme.borderControl, lineWidth: FactoryMetrics.borderWidth)
+      )
       .id(Self.place)
       .onGeometryChange(for: Bool.self) { box in
         box.bounds(of: .scrollView).map { $0.minY <= 1 && $0.maxY >= box.size.height - 1 } ?? true
-      } action: { if $0 { onSight() } }
+      } action: {
+        if $0 { onSight() }
+      }
   }
 }
 
@@ -204,7 +230,13 @@ struct LoadingCard: View {
   @Environment(\.factoryTheme) private var theme
   let text: String
   init(_ text: String) { self.text = text }
-  var body: some View { FactoryCard { HStack(spacing: FactorySpacing.md) { ProgressView(); Text(text).factoryFont(.bodyStrong).foregroundStyle(theme.heading) } } }
+  var body: some View {
+    FactoryCard {
+      HStack(spacing: FactorySpacing.md) {
+        ProgressView(); Text(text).factoryFont(.bodyStrong).foregroundStyle(theme.heading)
+      }
+    }
+  }
 }
 
 struct SectionHeading: View {
@@ -248,20 +280,32 @@ struct PhoneDock<Actions: View>: View {
 
   var body: some View {
     let isLow = height == .compact
-    let page = isLow ? AnyLayout(HStackLayout(spacing: FactorySpacing.lg)) : AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.sm))
-    let row = dynamicTypeSize.isAccessibilitySize && !isLow ? AnyLayout(VStackLayout(spacing: FactorySpacing.sm)) : AnyLayout(HStackLayout(spacing: FactorySpacing.sm))
+    let page =
+      isLow
+      ? AnyLayout(HStackLayout(spacing: FactorySpacing.lg))
+      : AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.sm))
+    let row =
+      dynamicTypeSize.isAccessibilitySize && !isLow
+      ? AnyLayout(VStackLayout(spacing: FactorySpacing.sm)) : AnyLayout(HStackLayout(spacing: FactorySpacing.sm))
     page {
       if title != nil || note != nil {
-        ScrollView { words.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 } }
-          .scrollBounceBehavior(.basedOnSize)
-          .frame(height: min(wordsHeight, isLow ? 96 : dynamicTypeSize.isAccessibilitySize ? 180 : 240))
+        ScrollView {
+          words.onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            wordsHeight = $0
+          }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(wordsHeight, isLow ? 96 : dynamicTypeSize.isAccessibilitySize ? 180 : 240))
       }
       row { actions }
     }.padding(.horizontal, FactorySpacing.lg).padding(.top, FactorySpacing.md).padding(.bottom, FactorySpacing.sm)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
         theme.surface.overlay(alignment: .top) {
-          Rectangle().fill(title == nil ? theme.borderEmphasized : theme.mark(tone)).frame(height: title == nil ? FactoryMetrics.borderWidth : 2)
+          Rectangle().fill(title == nil ? theme.borderEmphasized : theme.mark(tone)).frame(
+            height: title == nil ? FactoryMetrics.borderWidth : 2)
         }.ignoresSafeArea(edges: [.bottom, .horizontal])
       }
   }
@@ -288,13 +332,21 @@ struct PhoneButtonStyle: ButtonStyle {
   init(_ kind: Kind) { self.kind = kind }
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: FactoryRadius.container, style: .continuous)
-    let fg = !isEnabled ? theme.textMuted : kind == .primary ? theme.onAccent : kind == .danger ? theme.text(.danger) : theme.textStrong
-    let bg = !isEnabled ? theme.surfaceAlt : kind == .primary ? theme.accent.opacity(configuration.isPressed ? 0.8 : 1) : configuration.isPressed ? (kind == .danger ? theme.fill(.danger) : theme.surfacePopover) : theme.surfaceAlt
-    let border = !isEnabled ? theme.border : kind == .primary ? .clear : kind == .danger ? theme.mark(.danger) : theme.borderControl
+    let fg =
+      !isEnabled ? theme.textMuted : kind == .primary ? theme.onAccent : kind == .danger ? theme.text(.danger) : theme.textStrong
+    let bg =
+      !isEnabled
+      ? theme.surfaceAlt
+      : kind == .primary
+        ? theme.accent.opacity(configuration.isPressed ? 0.8 : 1)
+        : configuration.isPressed ? (kind == .danger ? theme.fill(.danger) : theme.surfacePopover) : theme.surfaceAlt
+    let border =
+      !isEnabled ? theme.border : kind == .primary ? .clear : kind == .danger ? theme.mark(.danger) : theme.borderControl
     configuration.label.factoryFont(.bodyStrong).multilineTextAlignment(.center).foregroundStyle(fg)
       .padding(.horizontal, FactorySpacing.lg).padding(.vertical, FactorySpacing.md)
       .frame(maxWidth: .infinity, minHeight: FactoryMetrics.controlLg)
-      .background(shape.fill(bg)).overlay(shape.strokeBorder(border, lineWidth: FactoryMetrics.borderWidth)).contentShape(Rectangle())
+      .background(shape.fill(bg)).overlay(shape.strokeBorder(border, lineWidth: FactoryMetrics.borderWidth)).contentShape(
+        Rectangle())
   }
 }
 
@@ -331,8 +383,12 @@ struct PhoneToolbarControls: ToolbarContent {
   var body: some ToolbarContent {
     OutstandingMenu(desk: desk)
     ToolbarItemGroup(placement: .topBarTrailing) {
-      Button { appearance.toggleTheme() } label: { Image(systemName: appearance.themeID == .solarizedDark ? "sun.max" : "moon") }
-        .accessibilityLabel(appearance.themeID == .solarizedDark ? "Switch to Paper light theme" : "Switch to Solarized Dark theme")
+      Button {
+        appearance.toggleTheme()
+      } label: {
+        Image(systemName: appearance.themeID == .solarizedDark ? "sun.max" : "moon")
+      }
+      .accessibilityLabel(appearance.themeID == .solarizedDark ? "Switch to Paper light theme" : "Switch to Solarized Dark theme")
       SignOutButton()
     }
   }

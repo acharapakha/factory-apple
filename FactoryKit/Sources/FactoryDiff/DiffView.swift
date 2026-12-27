@@ -38,7 +38,8 @@ public struct DiffView: View {
         if change.files.isEmpty {
           Text("The change is empty.").factoryFont(.body).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          DiffList(controller: controller, look: DiffLook(theme: theme, size: size),
+          DiffList(
+            controller: controller, look: DiffLook(theme: theme, size: size),
             rows: rows, target: controller.target, query: controller.query)
         }
       } else {
@@ -69,8 +70,12 @@ public struct DiffView: View {
   @ViewBuilder private func tools(_ change: DiffChange) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: FactorySpacing.lg) { summary(change).lineLimit(1); Spacer(); buttons }
-        VStack(alignment: .leading) { summary(change); HStack(spacing: FactorySpacing.lg) { buttons } }
+        HStack(spacing: FactorySpacing.lg) {
+          summary(change).lineLimit(1); Spacer(); buttons
+        }
+        VStack(alignment: .leading) {
+          summary(change); HStack(spacing: FactorySpacing.lg) { buttons }
+        }
       }
       if isLooking { search }
     }
@@ -96,8 +101,12 @@ public struct DiffView: View {
     VStack(alignment: .leading) {
       field
       ViewThatFits(in: .horizontal) {
-        HStack { places.fixedSize(); Spacer(); steps }
-        VStack(alignment: .leading) { places; HStack { steps } }
+        HStack {
+          places.fixedSize(); Spacer(); steps
+        }
+        VStack(alignment: .leading) {
+          places; HStack { steps }
+        }
       }
     }
   }
@@ -154,7 +163,9 @@ extension DiffController {
   var searchText: String {
     guard let matches = matches?.all else { return "Searching" }
     if query.isEmpty { return "" }
-    return matches.isEmpty ? "Not found" : "\(match + 1) of \(matches.count == DiffMatches.most ? "the first " : "")\(count(matches.count, "place", "places"))"
+    return matches.isEmpty
+      ? "Not found"
+      : "\(match + 1) of \(matches.count == DiffMatches.most ? "the first " : "")\(count(matches.count, "place", "places"))"
   }
 }
 
@@ -177,7 +188,8 @@ extension DiffChange {
     let facts = [
       cutLines == 0 ? nil : "\(count(cutLines, "long line is", "long lines are")) cut. Press such a line to open it.",
       closed == 0
-        ? nil : "\(count(closed, "line", "lines")) of binary content folded. Press a line GIT binary patch to open what follows it.",
+        ? nil
+        : "\(count(closed, "line", "lines")) of binary content folded. Press a line GIT binary patch to open what follows it.",
     ].compactMap(\.self)
     return facts.isEmpty ? nil : facts.joined(separator: " ")
   }

@@ -8,17 +8,20 @@ private func terminal(_ raw: Data) -> String {
   let isText = String(validating: raw, as: UTF8.self) != nil
   let signs = isText ? Array(String(decoding: raw, as: UTF8.self).unicodeScalars) : raw.map { UnicodeScalar($0) }
   let unseen = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{DI}]/.matchingSemantics(.unicodeScalar)
-  let isPlain = { (sign: UnicodeScalar) in (0x20...0x7e).contains(sign.value) || sign.value > 0x7f && !String(sign).contains(unseen) }
+  let isPlain = { (sign: UnicodeScalar) in
+    (0x20...0x7e).contains(sign.value) || sign.value > 0x7f && !String(sign).contains(unseen)
+  }
   if isText, signs.allSatisfy(isPlain) { return String(decoding: raw, as: UTF8.self) }
-  return "!" + signs.map { sign in
-    switch sign {
-    case "\\": #"\\"#
-    case "\t": #"\t"#
-    case "\r": #"\r"#
-    case _ where !isText && sign.value > 0x7f: "\\x{\(String(sign.value, radix: 16))}"
-    default: isPlain(sign) ? String(sign) : "\\u{\(String(sign.value, radix: 16))}"
-    }
-  }.joined()
+  return "!"
+    + signs.map { sign in
+      switch sign {
+      case "\\": #"\\"#
+      case "\t": #"\t"#
+      case "\r": #"\r"#
+      case _ where !isText && sign.value > 0x7f: "\\x{\(String(sign.value, radix: 16))}"
+      default: isPlain(sign) ? String(sign) : "\\u{\(String(sign.value, radix: 16))}"
+      }
+    }.joined()
 }
 
 extension DiffChange {
@@ -128,34 +131,79 @@ private let binary = "diff --git a/f b/f\nindex \(id)..\(other) 100644\nGIT bina
 /// Why: each of these once crashed the view, or changed or hid something without a word.
 @Test(arguments: [
   // Two counts that are fine alone and too large together.
-  (patch("@@ -1,4611686018427387904 +1,4611686018427387904 @@\n-a\n"), "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
+  (
+    patch("@@ -1,4611686018427387904 +1,4611686018427387904 @@\n-a\n"),
+    "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."
+  ),
   (patch("@@ -1,2147483647 +1,2147483647 @@\n-a\n"), "f | +0 -1 | NOT READ COMPLETELY. The file's change ends too early."),
   // A new file that is said to have content, and none follows.
-  ("diff --git a/f b/f\nnew file mode 100755\nindex \(none)..\(id)\n--- /dev/null\n+++ b/f\n", "f | New file | Executable | NOT READ COMPLETELY. The file's change ends too early."),
-  ("diff --git a/f b/f\nnew file mode 100644\nindex \(none)..\(id)\n", "f | New file | NOT READ COMPLETELY. The file's change ends too early."),
+  (
+    "diff --git a/f b/f\nnew file mode 100755\nindex \(none)..\(id)\n--- /dev/null\n+++ b/f\n",
+    "f | New file | Executable | NOT READ COMPLETELY. The file's change ends too early."
+  ),
+  (
+    "diff --git a/f b/f\nnew file mode 100644\nindex \(none)..\(id)\n",
+    "f | New file | NOT READ COMPLETELY. The file's change ends too early."
+  ),
   ("diff --git a/f b/f\nold mode 100644\n", "f | NOT READ COMPLETELY. The file's change ends too early."),
-  (patch("@@ -1 +1 @@\n-a\n+rm -rf /tm"), "f | +1 -1 | NOT READ COMPLETELY. The last line has no end, so the change is cut off here."),
+  (
+    patch("@@ -1 +1 @@\n-a\n+rm -rf /tm"),
+    "f | +1 -1 | NOT READ COMPLETELY. The last line has no end, so the change is cut off here."
+  ),
   // A second name, and a note that would hide the lines after it.
-  (patch("+++ b/other\n@@ -1 +1 @@\n-a\n+b\n"), "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
-  ("diff --git a/f b/f\nindex \(id)..\(other) 100644\n--- a/f\n+++ b/other\n@@ -1 +1 @@\n-a\n+b\n", "f | NOT READ COMPLETELY. The new name differs or is missing."),
-  (patch("Binary files a/f and b/f differ\n@@ -1 +1 @@\n-a\n+b\n"), "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
+  (
+    patch("+++ b/other\n@@ -1 +1 @@\n-a\n+b\n"),
+    "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."
+  ),
+  (
+    "diff --git a/f b/f\nindex \(id)..\(other) 100644\n--- a/f\n+++ b/other\n@@ -1 +1 @@\n-a\n+b\n",
+    "f | NOT READ COMPLETELY. The new name differs or is missing."
+  ),
+  (
+    patch("Binary files a/f and b/f differ\n@@ -1 +1 @@\n-a\n+b\n"),
+    "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."
+  ),
   (patch("@@ -1 +1 @@\n-a\n+b\n+c\n"), "f | +1 -1 | NOT READ COMPLETELY. This is more than the part's header says."),
   // The parts leave out a line that only one of the files has.
-  (patch("@@ -1 +1 @@\n-a\n+b\n@@ -9 +10 @@\n-a\n+b\n"), "f | +1 -1 | NOT READ COMPLETELY. This is more than the part's header says."),
+  (
+    patch("@@ -1 +1 @@\n-a\n+b\n@@ -9 +10 @@\n-a\n+b\n"),
+    "f | +1 -1 | NOT READ COMPLETELY. This is more than the part's header says."
+  ),
   // Git leaves out a count of one.
   (patch("@@ -1,1 +1 @@\n-a\n+b\n"), "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
   // A new file that takes a line out of an old one.
-  ("diff --git a/f b/f\nnew file mode 100644\nindex \(none)..\(id)\n--- /dev/null\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n", "f | New file | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
+  (
+    "diff --git a/f b/f\nnew file mode 100644\nindex \(none)..\(id)\n--- /dev/null\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n",
+    "f | New file | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."
+  ),
   // Text that would hide itself as binary content.
-  (binary + "literal \(String(repeating: "1", count: 40)) run evil\n", "f | Binary, 0 lines of content | NOT READ COMPLETELY. The binary content can't be read."),
-  (binary + "literal 3\nrun(evil)\n\nliteral 0\nHcmV?d00001\n\n", "f | Binary, 1 lines of content | NOT READ COMPLETELY. The binary content can't be read."),
+  (
+    binary + "literal \(String(repeating: "1", count: 40)) run evil\n",
+    "f | Binary, 0 lines of content | NOT READ COMPLETELY. The binary content can't be read."
+  ),
+  (
+    binary + "literal 3\nrun(evil)\n\nliteral 0\nHcmV?d00001\n\n",
+    "f | Binary, 1 lines of content | NOT READ COMPLETELY. The binary content can't be read."
+  ),
   // Numbers of lines that can't be counted to.
-  (patch("@@ -4294967295,2 +4294967295,2 @@\n-a\n-b\n+a\n+b\n"), "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."),
-  (patch("@@ -1,2 +1,2 @@\n a\n b\n"), "f | NOT READ COMPLETELY. The part changes nothing, or has other lines than its header says."),
+  (
+    patch("@@ -4294967295,2 +4294967295,2 @@\n-a\n-b\n+a\n+b\n"),
+    "f | NOT READ COMPLETELY. The part's header can't be read, or doesn't fit the part before."
+  ),
+  (
+    patch("@@ -1,2 +1,2 @@\n a\n b\n"),
+    "f | NOT READ COMPLETELY. The part changes nothing, or has other lines than its header says."
+  ),
   // Lines of content that look like names.
   (patch("@@ -1,2 +1,2 @@\n--- a/x\n+++ b/x\n-a\n+b\n@@ -9 +9 @@\n-a\n+b\n"), "f | +3 -3"),
-  (patch("@@ -1 +1 @@\n-a\n\\ No newline at end of file\n\\ No newline at end of file\n+b\n"), "f | +0 -1 | NOT READ COMPLETELY. The part changes nothing, or has other lines than its header says."),
-  (patch("@@ -1 +1 @@\n-a\n+b\n", name: "x\ty"), "A FILE WITHOUT A READABLE NAME | NOT READ COMPLETELY. The file names can't be read, or the file comes twice."),
+  (
+    patch("@@ -1 +1 @@\n-a\n\\ No newline at end of file\n\\ No newline at end of file\n+b\n"),
+    "f | +0 -1 | NOT READ COMPLETELY. The part changes nothing, or has other lines than its header says."
+  ),
+  (
+    patch("@@ -1 +1 @@\n-a\n+b\n", name: "x\ty"),
+    "A FILE WITHOUT A READABLE NAME | NOT READ COMPLETELY. The file names can't be read, or the file comes twice."
+  ),
   ("Nothing of Git\n", "A FILE WITHOUT A READABLE NAME | NOT READ COMPLETELY. This stands before the first file."),
 ])
 func readsNothingThatGitDoesNotWrite(text: String, said: String) {
@@ -213,7 +261,8 @@ func readsNothingThatGitDoesNotWrite(text: String, said: String) {
 @Test(arguments: ["x", "é", "日本", "\u{202E}a\\", "👩‍💻"])
 func theCutPartsOfALineAreTheWholeLine(sign: String) {
   for count in Array(995...1_000) + [2_900] {
-    let line = String((String(repeating: "a", count: count % 5) + String(repeating: sign, count: count)).unicodeScalars.prefix(count))
+    let line = String(
+      (String(repeating: "a", count: count % 5) + String(repeating: sign, count: count)).unicodeScalars.prefix(count))
     for ending in [[], [0xff]] as [[UInt8]] {
       let change = DiffChange(Data(patch("@@ -0,0 +1 @@\n+\(line)").utf8) + ending + [10])
       let parts = (0..<change.parts(5)).map { change.text(5, part: $0).utf16.count }
@@ -232,11 +281,14 @@ func theCutPartsOfALineAreTheWholeLine(sign: String) {
   let change = DiffChange(Data(patch("@@ -0,0 +1 @@\n+\(line)\n").utf8))
   let whole = change.whole(5) as NSString
   #expect(change.parts(5) > 5)
-  let queries = ["0", "strasse", "SSE\\t", "+0", "!+0Str", whole.substring(with: NSRange(location: 700, length: 3_000)), whole as String, "no"]
+  let queries = [
+    "0", "strasse", "SSE\\t", "+0", "!+0Str", whole.substring(with: NSRange(location: 700, length: 3_000)), whole as String, "no",
+  ]
   for query in queries {
     var expected: [Range<Int>] = [], from = 0
     while from < whole.length {
-      let place = whole.range(of: query, options: [.caseInsensitive, .literal], range: NSRange(location: from, length: whole.length - from))
+      let place = whole.range(
+        of: query, options: [.caseInsensitive, .literal], range: NSRange(location: from, length: whole.length - from))
       if place.length == 0 { break }
       (expected, from) = (expected + [place.location..<place.upperBound], place.upperBound)
     }
@@ -282,7 +334,11 @@ func ownTime(_ work: () -> Void) -> Double {
 
 /// Looking up a row below many opened lines must not walk through every opening.
 @Test func readingPastOpenedLines() {
-  let change = DiffChange(Data(patch("@@ -0,0 +1,1001 @@\n" + String(repeating: "+" + String(repeating: "a", count: 1_000) + "\n", count: 1_000) + "+end\n").utf8))
+  let change = DiffChange(
+    Data(
+      patch(
+        "@@ -0,0 +1,1001 @@\n" + String(repeating: "+" + String(repeating: "a", count: 1_000) + "\n", count: 1_000) + "+end\n"
+      ).utf8))
   func time(_ count: Int) -> Double {
     var rows = DiffRows(change)
     for line in (5..<(5 + count)).reversed() { rows.open(line, parts: change.parts(line)) }

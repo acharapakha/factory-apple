@@ -237,8 +237,13 @@ enum CardLines {
   private static func subjects(of hit: Critical.Hit, said: [String]) -> [String] {
     var (named, more, other) = ([String](), 0, [String]())
     for line in said {
-      if let count = line.wholeMatch(of: /\ {4}and ([0-9]+) more/).flatMap({ Int($0.1) }) { more = count }
-      else if line.hasPrefix("    \"") { named.append(line) } else { other.append(line) }
+      if let count = line.wholeMatch(of: /\ {4}and ([0-9]+) more/).flatMap({ Int($0.1) }) {
+        more = count
+      } else if line.hasPrefix("    \"") {
+        named.append(line)
+      } else {
+        other.append(line)
+      }
     }
     // The factory counted those that it left out itself. Of them, some can be known here.
     let count = max(hit.subjectCount, named.count + more)

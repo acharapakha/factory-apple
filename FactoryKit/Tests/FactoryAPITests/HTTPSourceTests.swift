@@ -114,8 +114,10 @@ private func problem(_ ask: () async throws -> Void) async -> SourceProblem? {
   let board = try await source.board()
   let item = try #require(board.item("item-2"))
   let fresh = item.status(in: .fresh(board, readAt: .now))
-  #expect(fresh.recoveryCommand ==
-    #"node apps/cli/src/main.ts --project proj-1 cancel item-2 "End item-2 even though its workflows may still run and publish" --revision 1"#)
+  #expect(
+    fresh.recoveryCommand
+      == #"node apps/cli/src/main.ts --project proj-1 cancel item-2 "End item-2 even though its workflows may still run and publish" --revision 1"#
+  )
   #expect(item.status(in: .stale(board, readAt: .now, problem: nil)).recoveryCommand == nil)
   var unsafe = item.record
   unsafe.version = ItemVersion(revision: "1; exit", stoppedRuns: [])
@@ -527,7 +529,8 @@ func refusalInvalidatesBothScreens(_ refused: String) async throws {
 
 /// A server with a new ticket state must never offer a start for it.
 @Test func unknownTicketStateIsRejected() async throws {
-  let body = Data("""
+  let body = Data(
+    """
     {"projectId":"proj-1","source":"linear","asking":false,"answer":{"at":"2026-01-02T03:04:05.000Z",
      "list":{"complete":true,"backlog":{"count":0,"complete":true},"tickets":[{"key":"EX-2","title":"Read",
      "url":"https://linear.app/example/issue/EX-2","state":"future","priority":"high",

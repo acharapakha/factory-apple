@@ -37,7 +37,10 @@ struct NeedsYouScreen: View {
       switch board.state {
       case .loading: LoadingCard("Asking the factory…")
       case .failed(let problem):
-        FactoryEmptyState(title: "No answer from the factory", message: "\(problem.text) We do not know whether anything needs you.", tone: .danger) {
+        FactoryEmptyState(
+          title: "No answer from the factory", message: "\(problem.text) We do not know whether anything needs you.",
+          tone: .danger
+        ) {
           Button("Try again") { Task { await desk.refresh() } }.buttonStyle(PhoneButtonStyle(.primary))
         }
       case .fresh(let shown, _), .stale(let shown, _, _):
@@ -55,13 +58,21 @@ struct NeedsYouScreen: View {
     let summary = NeedsYouSummary.from(board.state)
     let underWay = shown.underWay.count
     if !shown.knowsAllApprovals {
-      FactoryBanner(tone: .attention, title: "Approvals could not be read", message: "The factory returned work items, but not the full inbox. Requests may be waiting.")
+      FactoryBanner(
+        tone: .attention, title: "Approvals could not be read",
+        message: "The factory returned work items, but not the full inbox. Requests may be waiting.")
     }
     switch summary?.kind {
     case .allClear:
-      FactoryEmptyState(title: "Nothing needs you", message: underWay == 0 ? "No open requests or active work in \(shown.project)." : "\(underWay) item\(underWay == 1 ? "" : "s") under way in \(shown.project).", tone: .success)
+      FactoryEmptyState(
+        title: "Nothing needs you",
+        message: underWay == 0
+          ? "No open requests or active work in \(shown.project)."
+          : "\(underWay) item\(underWay == 1 ? "" : "s") under way in \(shown.project).", tone: .success)
     case .staleAllClear(let asOf):
-      FactoryEmptyState(title: "Nothing needed you at \(Clock.short(asOf))", message: "This answer is no longer fresh. Refresh before assuming nothing waits for you.", tone: .attention)
+      FactoryEmptyState(
+        title: "Nothing needed you at \(Clock.short(asOf))",
+        message: "This answer is no longer fresh. Refresh before assuming nothing waits for you.", tone: .attention)
     case .hasAttention(let count, let staleAt):
       let heading = staleAt.map { "\(count) needed you at \(Clock.short($0))" } ?? "\(count) need\(count == 1 ? "s" : "") you"
       SectionHeading(title: heading, detail: "\(shown.project) · \(underWay) under way")
@@ -75,7 +86,9 @@ struct NeedsYouScreen: View {
     if !attention.isEmpty { SectionHeading(title: "Needs attention"); ForEach(attention) { itemRow($0) } }
     cappedSection("Under way", items: shown.underWay, cap: 6, expanded: $showAllUnderWay)
     cappedSection("Ended", items: shown.ended, cap: 4, expanded: $showAllEnded)
-    if shown.hasOlder { Text("Older items exist on the factory and are not shown here.").factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+    if shown.hasOlder {
+      Text("Older items exist on the factory and are not shown here.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+    }
   }
 
   @ViewBuilder
@@ -84,7 +97,8 @@ struct NeedsYouScreen: View {
       SectionHeading(title: "\(title) · \(items.count)")
       ForEach(expanded.wrappedValue ? items : Array(items.prefix(cap))) { itemRow($0) }
       if items.count > cap {
-        Button(expanded.wrappedValue ? "Show fewer" : "Show all \(items.count)") { expanded.wrappedValue.toggle() }.buttonStyle(PhoneButtonStyle(.secondary))
+        Button(expanded.wrappedValue ? "Show fewer" : "Show all \(items.count)") { expanded.wrappedValue.toggle() }.buttonStyle(
+          PhoneButtonStyle(.secondary))
       }
     }
   }
@@ -93,13 +107,18 @@ struct NeedsYouScreen: View {
     let tone: FactoryTone = approval.critical.isCriticalOrUnknown ? .danger : .attention
     return NavigationLink(value: PhoneRoute.approval(approval.id)) {
       FactoryCard(tone: tone, toneLabel: "", padding: isLead ? FactorySpacing.card : FactorySpacing.lg) {
-        CardHeader(chip: approval.critical.chipTitle ?? (isLead ? "Approval waiting" : "Approval"), tone: tone, showsIndicator: false, key: board.item(approval.item)?.ticket.rawValue)
+        CardHeader(
+          chip: approval.critical.chipTitle ?? (isLead ? "Approval waiting" : "Approval"), tone: tone, showsIndicator: false,
+          key: board.item(approval.item)?.ticket.rawValue)
         OutsideTitleView(approval.outsideTitle, isLead ? .h3 : .bodyStrong)
         Text("Waiting since \(Clock.short(approval.askedAt))").factoryFont(.detail).foregroundStyle(theme.textSecondary)
         if isLead {
-          HStack { Text("Read before deciding").factoryFont(.bodyStrong); Spacer(); Image(systemName: "arrow.right").accessibilityHidden(true) }
-            .foregroundStyle(theme.onAccent).padding(.horizontal, FactorySpacing.lg).padding(.vertical, FactorySpacing.md)
-            .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.accent))
+          HStack {
+            Text("Read before deciding").factoryFont(.bodyStrong); Spacer();
+            Image(systemName: "arrow.right").accessibilityHidden(true)
+          }
+          .foregroundStyle(theme.onAccent).padding(.horizontal, FactorySpacing.lg).padding(.vertical, FactorySpacing.md)
+          .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.accent))
         }
       }
     }.buttonStyle(.plain)
@@ -113,8 +132,11 @@ struct NeedsYouScreen: View {
       FactoryCard(tone: cardTone, toneLabel: "", padding: FactorySpacing.lg) {
         CardHeader(chip: status.attention.word, tone: tone, showsIndicator: cardTone == nil, key: item.ticket.rawValue)
         OutsideTitleView(item.outsideTitle, .bodyStrong, lines: NeedsYouSummary.titleLineLimit(for: dynamicTypeSize))
-        Text(status.now).factoryFont(.detail).foregroundStyle(theme.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        if let since = status.since { Text("Since \(Clock.short(since))").factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+        Text(status.now).factoryFont(.detail).foregroundStyle(theme.text).multilineTextAlignment(.leading).fixedSize(
+          horizontal: false, vertical: true)
+        if let since = status.since {
+          Text("Since \(Clock.short(since))").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+        }
       }
     }.buttonStyle(.plain)
   }

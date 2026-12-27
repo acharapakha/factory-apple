@@ -64,7 +64,9 @@ nonisolated final class PhoneUITests: XCTestCase {
     XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
     tap(app.buttons["BackButton"])
     tap(menu)
-    let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approve request approval-41' AND label CONTAINS 'second factor'")).firstMatch
+    let entry = app.buttons.matching(
+      NSPredicate(format: "label BEGINSWITH 'Approve request approval-41' AND label CONTAINS 'second factor'")
+    ).firstMatch
     tap(entry)
     // In the largest text the result at the bottom covers this button until the page is scrolled, and perhaps its middle.
     let work = app.buttons["Open work item"]
@@ -179,7 +181,8 @@ nonisolated final class PhoneUITests: XCTestCase {
     tap(ticket)
     // The row says both to VoiceOver. The texts inside it have no value.
     let dependency = app.staticTexts.matching(
-      NSPredicate(format: "label == 'LIB-12' AND value CONTAINS 'State unknown'")).firstMatch
+      NSPredicate(format: "label == 'LIB-12' AND value CONTAINS 'State unknown'")
+    ).firstMatch
     XCTAssertTrue(dependency.waitForExistence(timeout: 10))
   }
 }

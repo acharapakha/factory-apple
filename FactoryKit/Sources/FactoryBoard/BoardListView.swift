@@ -20,8 +20,10 @@ public struct BoardListView: View {
       case .loading: ProgressView("Asking the factory…").frame(maxWidth: .infinity, maxHeight: .infinity)
       case .failed(let msg): emptyState("No answer", msg, .danger)
       case .noTracker: emptyState("No ticket tracker", "This project has no ticket tracker that the factory can read.", .neutral)
-      case .noTicketsToDo: emptyState("No tickets marked to do", "Not marked as to do (backlog and triage): \(projection.backlogText).", .neutral)
-      case .allDone: emptyState("No tickets marked to do", "Nothing is waiting in \(projection.trackerName), and nobody is needed.", .success)
+      case .noTicketsToDo:
+        emptyState("No tickets marked to do", "Not marked as to do (backlog and triage): \(projection.backlogText).", .neutral)
+      case .allDone:
+        emptyState("No tickets marked to do", "Nothing is waiting in \(projection.trackerName), and nobody is needed.", .success)
       case .content: listContent
       }
     }
@@ -70,7 +72,9 @@ public struct BoardListView: View {
 
   private func rowView(for card: BoardCard) -> some View {
     VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-      Button { selection = card.id } label: {
+      Button {
+        selection = card.id
+      } label: {
         FactoryCard(tone: card.tone, toneLabel: card.stateWord, padding: FactorySpacing.md, focused: selection == card.id) {
           ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: FactorySpacing.sm) { cardMeta(card, horizontal: true) }
@@ -78,7 +82,8 @@ public struct BoardListView: View {
           }
           OutsideTitleView(card.outsideTitle, .bodyStrong)
           if !card.summary.isEmpty {
-            Text(card.summary).factoryFont(.detail).foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+            Text(card.summary).factoryFont(.detail).foregroundStyle(theme.textSecondary).fixedSize(
+              horizontal: false, vertical: true)
           }
           if let note = card.ticketNote {
             Text(note).factoryFont(.detailStrong).foregroundStyle(theme.textStrong)
@@ -120,7 +125,9 @@ public struct BoardListView: View {
       Text(verbatim: card.id.rawValue).factoryFont(.codeSmall).foregroundStyle(theme.textSecondary)
       FactoryStateChip(card.stateWord, tone: card.tone)
       if horizontal { Spacer(minLength: 0) }
-      if card.ticketNote == nil, let priority = card.priorityText { Text(priority).factoryFont(.caption).foregroundStyle(theme.textMuted) }
+      if card.ticketNote == nil, let priority = card.priorityText {
+        Text(priority).factoryFont(.caption).foregroundStyle(theme.textMuted)
+      }
     }
     .fixedSize(horizontal: horizontal, vertical: !horizontal)
   }
@@ -153,8 +160,11 @@ struct BoardSummaryStrip: View {
   @ViewBuilder private func chips(singleLine: Bool) -> some View {
     let more = projection.isComplete ? "" : "+"
     Group {
-      if projection.isCurrent { FactoryStateChip("Ready: \(projection.readyCount)\(more)", tone: .success) }
-      else if projection.wasReadyCount > 0 { FactoryStateChip("Were ready: \(projection.wasReadyCount)\(more)", tone: .neutral) }
+      if projection.isCurrent {
+        FactoryStateChip("Ready: \(projection.readyCount)\(more)", tone: .success)
+      } else if projection.wasReadyCount > 0 {
+        FactoryStateChip("Were ready: \(projection.wasReadyCount)\(more)", tone: .neutral)
+      }
       FactoryStateChip("Waiting: \(projection.waitingCount)\(more)", tone: .info)
       FactoryStateChip("In progress: \(projection.countText(for: .inProgress))", tone: .active)
       if projection.backlogCount > 0 || !projection.isBacklogComplete {
@@ -167,6 +177,7 @@ struct BoardSummaryStrip: View {
 
 private extension View {
   func plainRow() -> some View {
-    listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12)).listRowBackground(Color.clear).listRowSeparator(.hidden)
+    listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12)).listRowBackground(Color.clear).listRowSeparator(
+      .hidden)
   }
 }

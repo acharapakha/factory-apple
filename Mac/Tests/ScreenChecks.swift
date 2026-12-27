@@ -20,13 +20,42 @@
       /// What it must say and what must be there to use, in every theme and text size.
       var required: (texts: Set<String>, controls: Set<String>) {
         switch self {
-        case .queue: (["7 need you", "Your decision", "Needs a look", "Pull request title, \"Ask for a second factor*", "4 under way, 4 ended", "Choose an entry"], [])
-        case .board: (["library-map", "No ready ticket can be started now*"], ["LIB-34, Ticket title*", "LIB-41, Ticket title*"])
-        case .item: (["Ticket title, \"Keep the filter*", "Now", "History", "Review by a second agent", "What the agents used", "What you can do"], ["Open pull request 118", "End it…", "Close"])
-        case .decision: (["Critical", "Pull request title, \"Ask for a second factor*", "Read this first", "What an approval would do", "Checks", "Review by a second agent", "Your answer", "You have not opened the change yet."], ["Show change", "Item LIB-41", "Approve…", "Reject…", "Leave it"])
+        case .queue:
+          (
+            [
+              "7 need you", "Your decision", "Needs a look", "Pull request title, \"Ask for a second factor*",
+              "4 under way, 4 ended", "Choose an entry",
+            ], []
+          )
+        case .board:
+          (["library-map", "No ready ticket can be started now*"], ["LIB-34, Ticket title*", "LIB-41, Ticket title*"])
+        case .item:
+          (
+            [
+              "Ticket title, \"Keep the filter*", "Now", "History", "Review by a second agent", "What the agents used",
+              "What you can do",
+            ], ["Open pull request 118", "End it…", "Close"]
+          )
+        case .decision:
+          (
+            [
+              "Critical", "Pull request title, \"Ask for a second factor*", "Read this first", "What an approval would do",
+              "Checks", "Review by a second agent", "Your answer", "You have not opened the change yet.",
+            ], ["Show change", "Item LIB-41", "Approve…", "Reject…", "Leave it"]
+          )
         case .signIn: (["Sign in", "Make a login for this device*"], ["Address", "Login", "Sign in"])
-        case .start: (["Ready", "Start this ticket?", "Ticket title, \"Warn when*", "Ticket description", "Comment 1 of 1", "The factory makes an item of it*"], ["Go back", "Start this ticket"])
-        case .approval: (["Approve exactly this change?", "MAKE A CRITICAL CHANGE.*", "It can be taken back only*"], ["One-time code from your authenticator", "Go back", "Approve this change"])
+        case .start:
+          (
+            [
+              "Ready", "Start this ticket?", "Ticket title, \"Warn when*", "Ticket description", "Comment 1 of 1",
+              "The factory makes an item of it*",
+            ], ["Go back", "Start this ticket"]
+          )
+        case .approval:
+          (
+            ["Approve exactly this change?", "MAKE A CRITICAL CHANGE.*", "It can be taken back only*"],
+            ["One-time code from your authenticator", "Go back", "Approve this change"]
+          )
         }
       }
       /// In the largest text a confirmation first has room only for what is to be read. The rest comes at its end.
@@ -39,12 +68,14 @@
       [(780, .normal), (780, .largest)] + ([.board, .item, .decision].contains(shown) ? [(2_600, .normal)] : [])
     }
 
-    @Test(arguments: Shown.allCases, CheckTheme.allCases) func nothingIsWrong(on shown: Shown, in theme: CheckTheme) async throws {
+    @Test(arguments: Shown.allCases, CheckTheme.allCases) func nothingIsWrong(on shown: Shown, in theme: CheckTheme) async throws
+    {
       for (height, text) in Self.windows(shown) {
         let stage = try await stage(shown, theme, text, height)
         defer { stage.close() }
         if shown.controls(at: text) != shown.required.controls {
-          let (_, findings) = try ScreenAudit.audit(stage: stage, required: shown.required.texts, controls: shown.controls(at: text))
+          let (_, findings) = try ScreenAudit.audit(
+            stage: stage, required: shown.required.texts, controls: shown.controls(at: text))
           #expect(findings == [], "\(shown) \(theme) unread")
           for _ in 0..<80 where stage.nodes().contains(where: { $0.says("Read on") }) {
             try stage.press(id: "Read on")
@@ -52,22 +83,26 @@
           }
           try await Task.sleep(for: .milliseconds(150))
         }
-        let (checked, findings) = try ScreenAudit.audit(stage: stage, required: shown.required.texts, controls: shown.required.controls)
+        let (checked, findings) = try ScreenAudit.audit(
+          stage: stage, required: shown.required.texts, controls: shown.required.controls)
         #expect(checked > 10)
         #expect(findings == [], "\(shown) \(theme) \(text) \(height)")
         if shown == .signIn {
           // Only then the button is on, and what is off is not judged by its colors.
           for field in ["Address", "Login"] { try stage.type("made-up", into: field) }
           #expect(stage.nodes().contains { $0.says("Sign in") && $0.isInteractive && $0.enabled })
-          #expect(try ScreenAudit.audit(stage: stage, controls: shown.required.controls).findings == [], "filled \(theme) \(text)")
+          #expect(
+            try ScreenAudit.audit(stage: stage, controls: shown.required.controls).findings == [], "filled \(theme) \(text)")
         }
         if let folder = ProcessInfo.processInfo.environment["FACTORY_PICTURES"] {
-          try stage.pngData().write(to: URL(filePath: folder).appending(path: "check-\(shown)-\(theme)-\(text)-\(Int(height)).png"))
+          try stage.pngData().write(
+            to: URL(filePath: folder).appending(path: "check-\(shown)-\(theme)-\(text)-\(Int(height)).png"))
         }
       }
     }
 
-    private func stage(_ shown: Shown, _ theme: CheckTheme, _ text: CheckTextSize, _ height: CGFloat) async throws -> HiddenStage {
+    private func stage(_ shown: Shown, _ theme: CheckTheme, _ text: CheckTextSize, _ height: CGFloat) async throws -> HiddenStage
+    {
       func stage(_ view: some View, when isReady: () -> Bool = { true }) async throws -> HiddenStage {
         let stage = HiddenStage(size: CGSize(width: 1_180, height: height), theme: theme, textSize: text) { theme, _ in
           view.factoryTheme(theme == .dark ? .solarizedDark : .paper)
@@ -75,7 +110,9 @@
         do {
           // The screens ask and lay out in tasks of their own. What is missing after that is for the audit to say.
           let end = ContinuousClock.now + .seconds(20), texts = shown.required.texts, controls = shown.controls(at: text)
-          repeat { try await Task.sleep(for: .milliseconds(150)) } while ContinuousClock.now < end
+          repeat {
+            try await Task.sleep(for: .milliseconds(150))
+          } while ContinuousClock.now < end
             && !(isReady() && texts.union(controls).allSatisfy { text in stage.nodes().contains { $0.says(text) } })
           #expect(isReady())
           try await Task.sleep(for: .milliseconds(150))

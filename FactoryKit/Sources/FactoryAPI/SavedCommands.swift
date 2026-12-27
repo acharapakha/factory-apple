@@ -88,7 +88,9 @@ final class SavedCommands: Sendable {
     var notes: [Note] = []
     for file in files where try file.pathExtension == "json" && !file.isFolder() {
       let data = try Data(contentsOf: file)
-      if let note = try? JSONDecoder().decode(Note.self, from: data), note.command != nil, self.file(note.id) == file.lastPathComponent {
+      if let note = try? JSONDecoder().decode(Note.self, from: data), note.command != nil,
+        self.file(note.id) == file.lastPathComponent
+      {
         notes.append(note)
       } else {
         found.unreadable += 1
@@ -96,7 +98,11 @@ final class SavedCommands: Sendable {
     }
     for note in notes.sorted(by: { $0.at < $1.at }) {
       guard let command = note.command else { continue }
-      if note.login == login { found.own.append(command) } else { found.others.append(Other(command: command, input: note.input, at: note.at)) }
+      if note.login == login {
+        found.own.append(command)
+      } else {
+        found.others.append(Other(command: command, input: note.input, at: note.at))
+      }
     }
     return found
   }
@@ -131,7 +137,9 @@ final class SavedCommands: Sendable {
     // Not `.atomic`: that leaves a file under a name that nobody knows when the app ends in between.
     let new = file.appendingPathExtension("new")
     try JSONEncoder().encode(note).write(to: new, options: .completeFileProtection)
-    guard rename(new.path(percentEncoded: false), file.path(percentEncoded: false)) == 0 else { throw SourceProblem.loginUnavailable }
+    guard rename(new.path(percentEncoded: false), file.path(percentEncoded: false)) == 0 else {
+      throw SourceProblem.loginUnavailable
+    }
     // The command leaves only when its note would survive a power cut.
     let handle = try FileHandle(forUpdating: file)
     defer { try? handle.close() }

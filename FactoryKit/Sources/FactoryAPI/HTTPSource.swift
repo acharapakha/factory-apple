@@ -164,7 +164,8 @@ public actor HTTPSource: FactorySource {
       isUntrusted: view.labels.untrusted || view.bundle.labels.untrusted,
       steps: view.scope.steps.map { step in
         .init(
-          id: step.stepId, action: ApprovalCard.Step.words(step.action), target: written("\(step.targetRef.system) \(step.targetRef.object)"),
+          id: step.stepId, action: ApprovalCard.Step.words(step.action),
+          target: written("\(step.targetRef.system) \(step.targetRef.object)"),
           revision: step.targetRef.revision.map(written), commit: step.artifactRevision.map(written),
           conditions: step.conditions.map { condition in
             let parameters = (condition.parameters ?? [:]).sorted { $0.key < $1.key }
@@ -172,7 +173,7 @@ public actor HTTPSource: FactorySource {
               .joined(separator: ", ")
           })
       },
-      evidence: view.bundle.items.map { 
+      evidence: view.bundle.items.map {
         .init(
           name: "\($0.ref.kind == "critical_mark" ? $0.ref.kind : $0.variant.word): \($0.ref.id)", digest: Digest($0.digest))
       },

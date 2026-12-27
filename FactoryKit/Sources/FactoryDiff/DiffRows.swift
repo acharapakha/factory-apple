@@ -37,7 +37,8 @@ struct DiffRows: Sendable, Equatable {
 
   init(_ change: DiffChange) {
     sections = change.files.map {
-      Section(lines: $0.lines, closed: $0.binary, longLines: $0.longLines, continuations: ($0.name.utf8.count - 1) / DiffChange.part)
+      Section(
+        lines: $0.lines, closed: $0.binary, longLines: $0.longLines, continuations: ($0.name.utf8.count - 1) / DiffChange.part)
     }
     place()
   }

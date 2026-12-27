@@ -44,9 +44,11 @@ let ticket = TicketQueue.Ticket(
 /// Names the text of the ticket that they read.
 let textRevision = "sha256:" + String(repeating: "cd", count: 32)
 let start = FactoryCommand.Action.start("LIB-7", seen: ticket, revision: textRevision)
-let nextStart = FactoryCommand.Action.start("LIB-8", seen: .init(
-  key: "LIB-8", title: ticket.title, url: nil, isStarted: false, priority: ticket.priority, createdAt: ticket.createdAt,
-  isReady: true, dependsOn: []), revision: textRevision)
+let nextStart = FactoryCommand.Action.start(
+  "LIB-8",
+  seen: .init(
+    key: "LIB-8", title: ticket.title, url: nil, isStarted: false, priority: ticket.priority, createdAt: ticket.createdAt,
+    isReady: true, dependsOn: []), revision: textRevision)
 private let stopped = ItemVersion(revision: "rev-3", stoppedRuns: ["run-1"])
 private let resume = FactoryCommand.Action.resume("item-1", seen: stopped)
 private func cancel(_ reason: String? = nil) -> FactoryCommand.Action {
@@ -130,7 +132,9 @@ private final class Desk: Sendable {
         payload["reason"] = nil
       }
       let input: NSDictionary = ["operationName": operation, "target": target, "preconditions": conditions, "payload": payload]
-      guard let bytes = try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+      guard let bytes = try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+        return nil
+      }
       var said: [String: Any] = [
         "projectId": "proj-1", "commandId": id, "operationName": operation, "originalSchemaId": schema,
         "normalizedInputDigest": world.withLock { $0.wrongInput } ? digest.rawValue : HTTPSource.digest(bytes),
@@ -219,9 +223,11 @@ extension LocalServer {
   #expect(server.commands.isEmpty && desk.folder.files.isEmpty)
   // The factory itself says the same when it changes in between.
   let late = try await LocalServer(whole: true) { question in
-    question.head.hasPrefix("POST") ? problem("stale_revision", 409) : (try? example(
-      "work/WorkStatus/waiting", ["itemId": "item-1", "revision": "rev-3", "tasks": ["variant": "unknown"]]))
-      .map { .init(body: $0) }
+    question.head.hasPrefix("POST")
+      ? problem("stale_revision", 409)
+      : (try? example(
+        "work/WorkStatus/waiting", ["itemId": "item-1", "revision": "rev-3", "tasks": ["variant": "unknown"]]))
+        .map { .init(body: $0) }
   }
   let seen = ItemVersion(revision: "rev-3", stoppedRuns: [])
   let command = FactoryCommand(.cancel("item-1", seen: seen, reason: nil))
@@ -340,8 +346,9 @@ extension LocalServer {
   let first = try connect(server.address, desk.folder.url)
   await #expect(throws: AnswerLost.self) { try await first.send(command) }
   let file = try #require(desk.folder.files.first)
-  #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
-    || desk.folder.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+  #expect(
+    try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+      || desk.folder.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 
   let second = try connect(server.address, desk.folder.url)
   #expect(try await second.send(FactoryCommand(resume)) == .refused(.earlierUnsettled))
@@ -417,7 +424,8 @@ extension LocalServer {
 @Test func onlyWhatTheFactoryOffersIsSent() async throws {
   let desk = Desk()
   let server = try await desk.serve()
-  let source = try connect(server.address, desk.folder.url, ["SubmitIntake", "GetTicket", "GetTicketQueue", "GetCommand", "CancelWork"])
+  let source = try connect(
+    server.address, desk.folder.url, ["SubmitIntake", "GetTicket", "GetTicketQueue", "GetCommand", "CancelWork"])
   #expect(FactoryCommand.Kind.allCases.filter(source.takes) == [.start])
   // Why: a factory without the text would start the ticket whatever it says.
   #expect(try !connect(server.address, desk.folder.url, ["SubmitIntake", "GetTicketQueue", "GetCommand"]).takes(.start))
@@ -465,7 +473,8 @@ extension LocalServer {
   #expect(
     found.own.map(\.action) == [
       .approve("appr-1", digest: digest, code: nil), .reject("appr-2", digest: digest, reason: ""),
-      .withdraw("appr-3", digest: digest), .start("LIB-7", seen: nil, revision: nil), .resume("item-1", seen: nil), .cancel("item-2", seen: nil, reason: nil),
+      .withdraw("appr-3", digest: digest), .start("LIB-7", seen: nil, revision: nil), .resume("item-1", seen: nil),
+      .cancel("item-2", seen: nil, reason: nil),
     ])
 }
 
@@ -543,7 +552,10 @@ extension LocalServer {
   desk.world.withLock { $0.losesReplies = true }
   let source = try connect(server.address, desk.folder.url)
   let expected: [(FactoryCommand.Action, String)] = [
-    (.reject("appr-1", digest: digest, reason: "No, \"später\"/\n"), "f918b86dad815e1e140fea73e032c039e1e896c26ba010e3ca0588a9c1cedc8e"),
+    (
+      .reject("appr-1", digest: digest, reason: "No, \"später\"/\n"),
+      "f918b86dad815e1e140fea73e032c039e1e896c26ba010e3ca0588a9c1cedc8e"
+    ),
     (.withdraw("appr-1", digest: digest), "86e445a716408eb9d86e5419f608b7cc46fe42a0db5416058fed1560e2e280ad"),
     (start, "13fd44db4a4ca06d9c4676845745c984fccb1c640b4e30315a53f06e6267be66"),
     (resume, "c42a6c451330dc0f674b487624094d37638c743e0e7053c138a973d6dab3ee0e"),
@@ -568,9 +580,12 @@ extension LocalServer {
       guard let id = question.json?["commandId"] as? String,
         let whole = try? example(
           "commands/CommandReceipt/applied",
-          ["projectId": "proj-1", "commandId": id, "operationName": "SubmitIntake", "originalSchemaId": "urn:factory:intake:SubmitIntake:1",
-           "normalizedInputDigest": "sha256:13fd44db4a4ca06d9c4676845745c984fccb1c640b4e30315a53f06e6267be66"]
-            .merging(change) { $1 }),
+          [
+            "projectId": "proj-1", "commandId": id, "operationName": "SubmitIntake",
+            "originalSchemaId": "urn:factory:intake:SubmitIntake:1",
+            "normalizedInputDigest": "sha256:13fd44db4a4ca06d9c4676845745c984fccb1c640b4e30315a53f06e6267be66",
+          ]
+          .merging(change) { $1 }),
         var receipt = try? JSONSerialization.jsonObject(with: whole) as? [String: Any]
       else { return nil }
       if let gone { receipt[gone] = nil }

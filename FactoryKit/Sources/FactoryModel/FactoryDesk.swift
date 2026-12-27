@@ -260,11 +260,14 @@ public final class FactoryDesk {
   }
   private func enqueue(_ id: ApprovalID, _ work: @escaping @MainActor () async -> Void) {
     let key = UUID()
-    questions[id] = (key, Task { [before = questions[id]?.task] in
-      await before?.value
-      await work()
-      if questions[id]?.id == key { questions[id] = nil }
-    })
+    questions[id] = (
+      key,
+      Task { [before = questions[id]?.task] in
+        await before?.value
+        await work()
+        if questions[id]?.id == key { questions[id] = nil }
+      }
+    )
   }
   /// The owner says no, or goes to another decision or page.
   public func goBack() {
@@ -304,7 +307,9 @@ public final class FactoryDesk {
         if listed == nil && board.state.value?.knowsAllApprovals == true {
           return close("The board no longer lists this request.")
         }
-        if listed?.isDecidable == false || !card.isDecidable { return close("The factory takes no decision on this request now.") }
+        if listed?.isDecidable == false || !card.isDecidable {
+          return close("The factory takes no decision on this request now.")
+        }
         if kind == .approve {
           switch card.change {
           case .shown: if let problem = approval.incompleteChange { return close(problem) }

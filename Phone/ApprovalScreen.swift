@@ -25,24 +25,34 @@ struct ApprovalPresentation: Equatable {
   }
 
   /// For a request about which nothing is on its way. What was sent has a notice of its own.
-  static func forState(standing: ApprovalController.Standing, card: ApprovalCard?, canWithdraw: Bool = false) -> ApprovalPresentation {
-    let (note, tone): (String, FactoryTone) = switch standing {
-    case .loading: ("Reading request…", .neutral)
-    case .failed: ("Could not read request.", .danger)
-    case .changed: ("Request changed. This version cannot be decided.", .danger)
-    case .closedElsewhere(let end):
-      if canWithdraw { ("Approved. It can still be taken back, before shipping begins.", .attention) }
-      else { (end.text, (end == .approved || end == .used) ? .success : .neutral) }
-    case .unsettled: ("Outcome unknown.", .attention)
-    case .decided: ("Decision recorded.", .neutral)
-    case .notNow(.stale): ("Old answer. Check now before deciding.", .attention)
-    case .notNow(.notDecidable): ("Factory takes no decision on this now.", .neutral)
-    case .notNow(.notFromHere): ("Decisions are not offered from here.", .neutral)
-    case .open:
-      if let card, case .shown(let change) = card.change, change.isComplete {
-        card.critical.isCriticalOrUnknown ? ("Critical change. Cannot be undone once merged.", .danger) : ("Read the card, review and change before deciding.", .attention)
-      } else { ("Change cannot be shown in full — approve is off.", .danger) }
-    }
+  static func forState(standing: ApprovalController.Standing, card: ApprovalCard?, canWithdraw: Bool = false)
+    -> ApprovalPresentation
+  {
+    let (note, tone): (String, FactoryTone) =
+      switch standing {
+      case .loading: ("Reading request…", .neutral)
+      case .failed: ("Could not read request.", .danger)
+      case .changed: ("Request changed. This version cannot be decided.", .danger)
+      case .closedElsewhere(let end):
+        if canWithdraw {
+          ("Approved. It can still be taken back, before shipping begins.", .attention)
+        } else {
+          (end.text, (end == .approved || end == .used) ? .success : .neutral)
+        }
+      case .unsettled: ("Outcome unknown.", .attention)
+      case .decided: ("Decision recorded.", .neutral)
+      case .notNow(.stale): ("Old answer. Check now before deciding.", .attention)
+      case .notNow(.notDecidable): ("Factory takes no decision on this now.", .neutral)
+      case .notNow(.notFromHere): ("Decisions are not offered from here.", .neutral)
+      case .open:
+        if let card, case .shown(let change) = card.change, change.isComplete {
+          card.critical.isCriticalOrUnknown
+            ? ("Critical change. Cannot be undone once merged.", .danger)
+            : ("Read the card, review and change before deciding.", .attention)
+        } else {
+          ("Change cannot be shown in full — approve is off.", .danger)
+        }
+      }
     return ApprovalPresentation(dockNote: note, dockTone: tone)
   }
 
@@ -117,15 +127,18 @@ struct ApprovalScreen: View {
     case .failed(.gone) where approval.standing == .unsettled:
       FactoryCard(tone: .attention) {
         title(.h3)
-        Text("This request is no longer open while the app checks what became of your decision. Do not decide again until the outcome is known.")
-          .factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        Text(
+          "This request is no longer open while the app checks what became of your decision. Do not decide again until the outcome is known."
+        )
+        .factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
       }
       details(approval.digest)
     case .failed(.gone) where approval.standing == .decided:
       let isApproved: Bool = if case .done(let cmd) = approval.command.state { cmd.action.kind == .approve } else { false }
       FactoryCard(tone: isApproved ? .success : nil) {
         title(.h3)
-        Text("Your decision was recorded and this request is closed.").factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        Text("Your decision was recorded and this request is closed.").factoryFont(.body).foregroundStyle(theme.text).fixedSize(
+          horizontal: false, vertical: true)
       }
       details(approval.digest)
     // After OK the request is gone because of what was done here. That is no failure.
@@ -135,7 +148,8 @@ struct ApprovalScreen: View {
       FactoryCard {
         title(.h3)
         Text(end.text).factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-        Text("Nothing is left to do here.").factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        Text("Nothing is left to do here.").factoryFont(.body).foregroundStyle(theme.text).fixedSize(
+          horizontal: false, vertical: true)
       }
       details(approval.digest)
     case .failed(let problem):
@@ -155,16 +169,21 @@ struct ApprovalScreen: View {
   private var standingBanner: some View {
     switch approval.standing {
     case .changed:
-      FactoryBanner(tone: .danger, title: "This request changed while it was open", message: "Nothing was decided. Go back and open the new request.")
+      FactoryBanner(
+        tone: .danger, title: "This request changed while it was open",
+        message: "Nothing was decided. Go back and open the new request.")
     // Without a card the page itself says how it ended.
     case .closedElsewhere where approval.end != nil && approval.card.state.value == nil: EmptyView()
     case .closedElsewhere(let end) where !approval.canWithdraw:
       let isYes = end == .approved || end == .used
       FactoryBanner(tone: isYes ? .success : .neutral, title: isYes ? "Approved" : "Request closed", message: end.text)
     case .notNow(.notDecidable):
-      FactoryBanner(tone: .neutral, title: "Not decidable right now", message: "The factory takes no decision on this request now.")
+      FactoryBanner(
+        tone: .neutral, title: "Not decidable right now", message: "The factory takes no decision on this request now.")
     case .notNow(.notFromHere):
-      FactoryBanner(tone: .neutral, title: "Read-only from here", message: "This factory does not offer decisions to this app. Decide in the terminal.")
+      FactoryBanner(
+        tone: .neutral, title: "Read-only from here",
+        message: "This factory does not offer decisions to this app. Decide in the terminal.")
     default: EmptyView()
     }
   }
@@ -178,7 +197,8 @@ struct ApprovalScreen: View {
       Text("Asked at \(Clock.short(summary.askedAt))").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     }
     if let itemID = approval.listed?.item {
-      NavigationLink(value: PhoneRoute.item(itemID)) { Label("Open work item", systemImage: "doc.text") }.buttonStyle(PhoneButtonStyle(.secondary))
+      NavigationLink(value: PhoneRoute.item(itemID)) { Label("Open work item", systemImage: "doc.text") }.buttonStyle(
+        PhoneButtonStyle(.secondary))
     }
 
     WarningsCard(lines: card.finalLines.filter(\.isWarning))
@@ -190,7 +210,8 @@ struct ApprovalScreen: View {
     SectionHeading(title: "What approving would do")
     FactoryCard {
       if card.isUntrusted {
-        Text("Parts of this come from the ticket and the agent. They stand in quotes.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+        Text("Parts of this come from the ticket and the agent. They stand in quotes.").factoryFont(.caption).foregroundStyle(
+          theme.textSecondary)
       }
       let lines = card.otherLines.filter { !checks.contains($0) }, shown = Set(lines)
       LazyVStack(alignment: .leading, spacing: FactorySpacing.md) {
@@ -210,11 +231,16 @@ struct ApprovalScreen: View {
 
     SectionHeading(title: "The change")
     switch card.change {
-    case .none: Text("No single file change is attached to this request.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+    case .none:
+      Text("No single file change is attached to this request.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     case .unreadable:
-      FactoryBanner(tone: .danger, title: "The change could not be read", message: "Approve is unavailable because the stored change cannot be read. You can still reject it.")
+      FactoryBanner(
+        tone: .danger, title: "The change could not be read",
+        message: "Approve is unavailable because the stored change cannot be read. You can still reject it.")
     case .differs:
-      FactoryBanner(tone: .danger, title: "Change does not match this request", message: "What the factory sent differs from the request digest. Nothing is shown and it cannot be approved.")
+      FactoryBanner(
+        tone: .danger, title: "Change does not match this request",
+        message: "What the factory sent differs from the request digest. Nothing is shown and it cannot be approved.")
     case .shown(let change):
       Text("\(change.fileCount == 1 ? "1 file" : "\(change.fileCount.formatted()) files"), commit \(change.commit.prefix(12))")
         .factoryFont(.detail).foregroundStyle(theme.text)
@@ -229,7 +255,8 @@ struct ApprovalScreen: View {
   private func checksCard(_ card: ApprovalCard) -> some View {
     FactoryCard {
       ForEach(Array(card.checks.enumerated()), id: \.offset) { _, line in
-        Text(verbatim: line.text).factoryFont(.detailStrong).foregroundStyle(theme.textStrong).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: line.text).factoryFont(.detailStrong).foregroundStyle(theme.textStrong).fixedSize(
+          horizontal: false, vertical: true)
       }
       ForEach(card.steps.filter { !$0.conditions.isEmpty }) { step in
         Text(verbatim: "Right before \(step.action): \(step.conditions.joined(separator: "; ")).".withShortCommits)
@@ -243,7 +270,9 @@ struct ApprovalScreen: View {
     DisclosureGroup {
       VStack(alignment: .leading, spacing: FactorySpacing.md) {
         FactoryKeyValueRow("Request digest", value: digest.rawValue, monospacedValue: true)
-        ForEach(evidence, id: \.self) { FactoryKeyValueRow($0.label, value: String($0.digest.rawValue.prefix(19)), monospacedValue: true) }
+        ForEach(evidence, id: \.self) {
+          FactoryKeyValueRow($0.label, value: String($0.digest.rawValue.prefix(19)), monospacedValue: true)
+        }
       }.padding(.top, FactorySpacing.sm)
     } label: {
       Text("Details").factoryFont(.bodyStrong).foregroundStyle(theme.heading).frame(minHeight: FactoryMetrics.controlMin)
@@ -255,12 +284,16 @@ struct ApprovalScreen: View {
     NavigationStack {
       VStack(spacing: 0) {
         if approval.standing == .changed {
-          FactoryBanner(tone: .danger, title: "This request changed while it was open", message: "Nothing was decided.").padding(FactorySpacing.sm)
+          FactoryBanner(tone: .danger, title: "This request changed while it was open", message: "Nothing was decided.").padding(
+            FactorySpacing.sm)
         }
-        if case .shown(let change) = approval.card.state.value?.change { DiffView(change: change) }
-        else {
-          FactoryEmptyState(title: "The change is no longer shown", message: "Go back to the request to see why.", tone: .attention)
-            .padding(FactorySpacing.lg).frame(maxHeight: .infinity, alignment: .top)
+        if case .shown(let change) = approval.card.state.value?.change {
+          DiffView(change: change)
+        } else {
+          FactoryEmptyState(
+            title: "The change is no longer shown", message: "Go back to the request to see why.", tone: .attention
+          )
+          .padding(FactorySpacing.lg).frame(maxHeight: .infinity, alignment: .top)
         }
       }
       .background(theme.background)
@@ -277,7 +310,8 @@ struct ApprovalScreen: View {
       SectionHeading(title: "Your decision")
     }
     if approval.standing == .open {
-      FactoryBanner(tone: card.critical.isCriticalOrUnknown ? .danger : .attention, title: "Before you decide", message: beforeDeciding(card))
+      FactoryBanner(
+        tone: card.critical.isCriticalOrUnknown ? .danger : .attention, title: "Before you decide", message: beforeDeciding(card))
     }
     if offers.contains(.approve) {
       Button("Approve…") { desk.confirm(.command(.approve), about: subject) }.buttonStyle(PhoneButtonStyle(.primary))
@@ -299,23 +333,27 @@ struct ApprovalScreen: View {
     }
     if approval.standing == .open {
       Button("Leave for now") { dismiss() }.buttonStyle(PhoneButtonStyle(.secondary))
-      Text("Leaving keeps this request open. Nothing ships and nothing ends.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+      Text("Leaving keeps this request open. Nothing ships and nothing ends.").factoryFont(.caption).foregroundStyle(
+        theme.textSecondary)
     } else if approval.standing == .notNow(.stale) {
       Text("Whether this still waits is unknown on old data. You can decide when the factory has answered.")
         .factoryFont(.detailStrong).foregroundStyle(theme.text(.attention)).fixedSize(horizontal: false, vertical: true)
       let isAsking = approval.card.isAsking || board.isAsking
       Button(isAsking ? "Checking…" : "Check now") {
-        Task { async let c: Void = approval.card.refresh(); async let b: Void = desk.refresh(); _ = await (c, b) }
+        Task {
+          async let c: Void = approval.card.refresh(); async let b: Void = desk.refresh(); _ = await (c, b)
+        }
       }.buttonStyle(PhoneButtonStyle(.secondary)).disabled(isAsking)
     }
   }
 
   private func beforeDeciding(_ card: ApprovalCard) -> String {
-    let critical: String? = switch card.critical {
-    case .critical: "This change is critical."
-    case .unknown: "Nobody could check whether this change is critical. Treat it as critical."
-    case .notCritical: nil
-    }
+    let critical: String? =
+      switch card.critical {
+      case .critical: "This change is critical."
+      case .unknown: "Nobody could check whether this change is critical. Treat it as critical."
+      case .notCritical: nil
+      }
     let isUnread: Bool = if case .shown = card.change { !hasOpenedChange } else { false }
     return [
       critical, isUnread ? "You have not opened the change yet." : nil,
@@ -327,8 +365,10 @@ struct ApprovalScreen: View {
   @ViewBuilder
   private func dock(_ presentation: ApprovalPresentation, proxy: ScrollViewProxy) -> some View {
     if approval.command.state != .ready || approval.command.problem != nil {
-      let canTakeBack = approval.card.state.value.map { ApprovalPresentation.needsAckBeforeWithdraw(card: $0, approval: approval) } ?? false
-      CommandDock(controller: approval.command, takeBack: canTakeBack ? { desk.confirm(.command(.withdraw), about: subject) } : nil)
+      let canTakeBack =
+        approval.card.state.value.map { ApprovalPresentation.needsAckBeforeWithdraw(card: $0, approval: approval) } ?? false
+      CommandDock(
+        controller: approval.command, takeBack: canTakeBack ? { desk.confirm(.command(.withdraw), about: subject) } : nil)
     } else {
       standingDock(presentation, proxy: proxy)
     }

@@ -44,8 +44,7 @@ struct FactoryPhoneApp: App {
 
   @ViewBuilder private var screens: some View {
     #if DEBUG
-      if let standIn { PhoneRootView(desk: standIn, appearance: appearance) }
-      else { real }
+      if let standIn { PhoneRootView(desk: standIn, appearance: appearance) } else { real }
     #else
       real
     #endif
@@ -97,13 +96,15 @@ enum PhoneLaunchOptions {
 
   // A page under another page is still open. Only a pop closes it.
   func path(_ tab: PhoneTab, desk: FactoryDesk) -> Binding<[PhoneRoute]> {
-    Binding(get: { self.paths[tab] ?? [] }, set: { next in
-      let old = self.paths[tab] ?? []
-      guard old != next else { return }
-      let shared = zip(old, next).prefix(while: ==).count
-      for subject in old.dropFirst(shared) { desk.close(subject) }
-      self.paths[tab] = Array(next.prefix(shared)) + next.dropFirst(shared).prefix { desk.open($0) }
-    })
+    Binding(
+      get: { self.paths[tab] ?? [] },
+      set: { next in
+        let old = self.paths[tab] ?? []
+        guard old != next else { return }
+        let shared = zip(old, next).prefix(while: ==).count
+        for subject in old.dropFirst(shared) { desk.close(subject) }
+        self.paths[tab] = Array(next.prefix(shared)) + next.dropFirst(shared).prefix { desk.open($0) }
+      })
   }
 }
 
@@ -121,9 +122,12 @@ struct PhoneRootView: View {
     @Bindable var navigation = navigation
     let needsYouPath = navigation.path(.needsYou, desk: desk)
     let boardPath = navigation.path(.board, desk: desk)
-    let runsQueue = !isBackground && (navigation.selectedTab == .board || needsYouPath.wrappedValue.contains {
-      if case .ticket = $0 { true } else { false }
-    })
+    let runsQueue =
+      !isBackground
+      && (navigation.selectedTab == .board
+        || needsYouPath.wrappedValue.contains {
+          if case .ticket = $0 { true } else { false }
+        })
     TabView(selection: $navigation.selectedTab) {
       Tab("Needs you", systemImage: "tray.full", value: PhoneTab.needsYou) {
         NavigationStack(path: needsYouPath) {
@@ -142,15 +146,20 @@ struct PhoneRootView: View {
     .environment(desk)
     .task(id: isBackground) { if !isBackground { await desk.run() } }
     .onChange(of: desk.confirmationStatus) { desk.checkConfirmation() }
-    .sheet(item: Binding(get: { desk.confirmation }, set: { if $0 == nil && desk.confirmation != nil { desk.goBack() } })) { active in
+    .sheet(item: Binding(get: { desk.confirmation }, set: { if $0 == nil && desk.confirmation != nil { desk.goBack() } })) {
+      active in
       FactoryThemeRoot(appearance: appearance) {
         ConfirmationSheet(desk: desk, id: active.id).id(active.id)
       }.presentationBackground(appearance.theme.background)
     }
     .alert("Confirmation closed", isPresented: Binding(get: { desk.note != nil }, set: { if !$0 { desk.goBack() } })) {
       Button("OK") { desk.goBack() }
-    } message: { Text(verbatim: desk.note ?? "") }
-    .task(id: runsQueue) { guard runsQueue else { return }; await desk.queue.run() }
+    } message: {
+      Text(verbatim: desk.note ?? "")
+    }
+    .task(id: runsQueue) {
+      guard runsQueue else { return }; await desk.queue.run()
+    }
     #if DEBUG
       .onChange(of: desk.board.state.value) { applyLaunchRouteIfNeeded() }
       .onChange(of: desk.queue.state.value) { applyLaunchRouteIfNeeded() }
@@ -171,11 +180,13 @@ struct PhoneRootView: View {
       } else if open.hasPrefix("ticket:"), let tickets = desk.queue.state.value?.answer?.tickets {
         let key = TicketKey(String(open.dropFirst(7)))
         if tickets.contains(where: { $0.key == key }) {
-          navigation.selectedTab = .board; navigation.path(.board, desk: desk).wrappedValue = [.ticket(key)]; didOpenLaunchRoute = true
+          navigation.selectedTab = .board; navigation.path(.board, desk: desk).wrappedValue = [.ticket(key)];
+          didOpenLaunchRoute = true
         }
       } else if let shown = desk.board.state.value {
         if open.hasPrefix("item:") {
-          navigation.path(.needsYou, desk: desk).wrappedValue = [.item(ItemID(String(open.dropFirst(5))))]; didOpenLaunchRoute = true
+          navigation.path(.needsYou, desk: desk).wrappedValue = [.item(ItemID(String(open.dropFirst(5))))];
+          didOpenLaunchRoute = true
         } else if open.hasPrefix("approval:") {
           let id = ApprovalID(String(open.dropFirst(9)))
           if shown.approvals.contains(where: { $0.id == id }) {

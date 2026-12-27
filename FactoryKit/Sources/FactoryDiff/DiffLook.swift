@@ -126,7 +126,8 @@ final class DiffLayout {
     switch row {
     case .file(let file, let part):
       let name = change.files[file].name
-      return name.utf8.count <= DiffChange.part ? name
+      return name.utf8.count <= DiffChange.part
+        ? name
         : String(decoding: name.utf8.dropFirst(part * DiffChange.part).prefix(DiffChange.part), as: UTF8.self)
     case .line(let line, let part): return change.text(line, part: part)
     }
@@ -172,7 +173,9 @@ final class DiffLayout {
         if sign != " " && sign.properties.isWhitespace {
           markSpace(NSRange(location: offset, length: 1), "␣")
           spoken += String(format: " U+%04X ", sign.value)
-        } else { spoken.unicodeScalars.append(sign) }
+        } else {
+          spoken.unicodeScalars.append(sign)
+        }
         offset += sign.utf16.count
       }
     }
@@ -211,7 +214,8 @@ final class DiffLayout {
       let colors = theme.diffLineColors(for: info.kind.look)
       // This stands before the number, and a text of the line after it. So the word "empty" sounds different.
       let trailing = change.trailing(line, part: part)
-      let blank = plain.isEmpty ? "empty" : trailing == plain.utf8.count ? "only \(trailing) space\(trailing == 1 ? "" : "s")" : nil
+      let blank =
+        plain.isEmpty ? "empty" : trailing == plain.utf8.count ? "only \(trailing) space\(trailing == 1 ? "" : "s")" : nil
       let spaces = trailing > 0 && blank == nil ? "\(trailing) trailing space\(trailing == 1 ? "" : "s")" : nil
       let color = PlatformColor(info.kind == .head ? theme.textSecondary : colors.content)
       let (content, spoken) = content(plain, color, trailing: trailing)
@@ -222,7 +226,8 @@ final class DiffLayout {
         text: content,
         note: note.map { string($0, PlatformColor(theme.text(.attention))) },
         spoken: [
-          info.kind.spoken, blank, spaces, hasNumber(line, part) ? "line \(info.number)" : nil, part > 0 ? "part \(part + 1)" : nil,
+          info.kind.spoken, blank, spaces, hasNumber(line, part) ? "line \(info.number)" : nil,
+          part > 0 ? "part \(part + 1)" : nil,
           info.text.isWrittenOut ? "with characters written out" : nil,
         ].compactMap(\.self).joined(separator: ", ") + (blank == nil ? ": \(spoken)" : "") + (note.map { ". \($0)" } ?? ""),
         isButton: note != nil, fill: PlatformColor(colors.resolvedBackground(over: palette.surface).color))

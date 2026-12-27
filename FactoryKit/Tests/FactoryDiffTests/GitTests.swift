@@ -39,7 +39,8 @@
       func write(_ tree: Tree, _ index: String) throws -> String {
         for file in tree {
           let id = String(decoding: try git(["hash-object", "-w", "--stdin"], file.content), as: UTF8.self).dropLast()
-          _ = try git(["update-index", "--add", "-z", "--index-info"], Data("\(file.mode) \(id)\t\(file.name)\0".utf8), index: index)
+          _ = try git(
+            ["update-index", "--add", "-z", "--index-info"], Data("\(file.mode) \(id)\t\(file.name)\0".utf8), index: index)
         }
         return String(String(decoding: try git(["write-tree"], index: index), as: UTF8.self).dropLast())
       }
@@ -64,10 +65,13 @@
     ("both.sh", "100755", text("a\nc\n")), ("end", "100644", text("a\nb\n")), ("kind", "120000", text("text")),
     ("link", "120000", text("new/place")), ("mode.sh", "100644", text("same\n")),
     ("parts", "100644", text(numbers.replacing("line 7\n", with: "").replacing("line 40\n", with: "one\n\ntwo\t\n"))),
-    ("picture", "100644", picture + picture.reversed()), ("-- a/x", "100644", text("++ b\n")), ("was-empty", "100644", text("x\r\n")),
+    ("picture", "100644", picture + picture.reversed()), ("-- a/x", "100644", text("++ b\n")),
+    ("was-empty", "100644", text("x\r\n")),
     ("bytes", "100644", Data([0xc3, 0x28, 0xfe, 10])), ("new.sh", "100755", text("#!/bin/sh")), ("new-empty", "100644", Data()),
-    ("new-picture", "100644", picture.prefix(300)), ("with space", "100644", text("1\n")), ("tab\tand \\ and \"", "100644", text("1\n")),
-    ("foo\u{8}ar", "100644", text("1\n")), ("foobar", "100644", text("1\n")), ("bell\u{7}\u{b}\u{c}\r\n\u{1b}", "100644", text("1\n")),
+    ("new-picture", "100644", picture.prefix(300)), ("with space", "100644", text("1\n")),
+    ("tab\tand \\ and \"", "100644", text("1\n")),
+    ("foo\u{8}ar", "100644", text("1\n")), ("foobar", "100644", text("1\n")),
+    ("bell\u{7}\u{b}\u{c}\r\n\u{1b}", "100644", text("1\n")),
     ("ünï \u{202E}", "100644", text("1\n")), ("!x\\ty", "100644", text("1\n")), ("!x\ty", "100644", text("1\n")),
     ("a b/a b", "100644", text("1\n")), ("long", "100644", text(String(repeating: "é\t", count: 1_500) + "\n")),
     ("plain/foo", "100644", text("2\n")), ("plain.txt", "100644", text("2\n")), (" ", "100644", text("1\n")),
@@ -88,7 +92,8 @@
     #expect(
       change.said == [
         "\" \" | \(written)",
-        "!x\\ty | \(one) | The name is written out", "!x\\ty | \(one)", "\"\\\"run.sh \\\"\" | \(written)", "-- a/x | +1 -1", "a b/a b | \(one)", "\"a\\u{a0}b\" | \(written)",
+        "!x\\ty | \(one) | The name is written out", "!x\\ty | \(one)", "\"\\\"run.sh \\\"\" | \(written)", "-- a/x | +1 -1",
+        "a b/a b | \(one)", "\"a\\u{a0}b\" | \(written)",
         "bell\\u{7}\\u{b}\\u{c}\\r\\u{a}\\u{1b} | \(one) | The name is written out",
         "both.sh | Now executable | +1 -1", "bytes | +1 -1", "end | +1 -1",
         "foo\\u{8}ar | \(one) | The name is written out", "foobar | \(one)", "gone | Deleted file | +0 -1",
@@ -97,13 +102,16 @@
         "new-picture | New file | Binary, \(sizes[0]) lines of content",
         "new.sh | New file | Executable | +1 -0", "parts | +3 -2",
         "picture | Binary, \(sizes[1]) lines of content", "plain.txt | +1 -1",
-        "plain/foo | +1 -1", "\"run.sh \" | \(written)", "tab\\tand \\\\ and \" | \(one) | The name is written out", "was-empty | +1 -0",
+        "plain/foo | +1 -1", "\"run.sh \" | \(written)", "tab\\tand \\\\ and \" | \(one) | The name is written out",
+        "was-empty | +1 -0",
         "with space | \(one)", "\"\\u{fc}n\\u{ef} \\u{202e}\" | \(written)", "\"\\u{5d0}\\u{5d1}/x\" | \(written)",
       ])
     #expect(change.lost(folding: ranges) == nil)
     // One file became a link, so it stands there twice. Two others only look the same.
     #expect(change.summary.hasPrefix("\(change.files.count - 1) files, "))
-    let parts = change.files.first { $0.name == "parts" }!.lines.filter { change.lines[$0].kind == .added || change.lines[$0].kind == .removed }
+    let parts = change.files.first { $0.name == "parts" }!.lines.filter {
+      change.lines[$0].kind == .added || change.lines[$0].kind == .removed
+    }
     #expect(parts.map { change.lines[$0].number } == [7, 40, 39, 40, 41])
   }
 
@@ -140,11 +148,14 @@
       let without = DiffChange(Data((lines[..<index] + lines[(index + 1)...]).joined()))
       #expect(without.problemText != nil, "without line \(index)")
     }
-    let pieces = [
-      "\n", "\\ No newline at end of file\n", "+++ b/other\n", "--- a/other\n", "GIT binary patch\n", "literal 5\n", "@@ -1 +1 @@\n",
-      "@@ -1,9999999999 +1,9999999999 @@\n", "old mode 100644\n", "new mode 100755\n", "Binary files a/x and b/x differ\n",
-      "diff --git a/x b/x\n", "diff --git \"a/\\777\" \"b/\\777\"\n", "diff --git \"a/\\\" \"b/\\\"\n", "diff --git \n", "\0\r\u{202E}", "\"", "\\",
-    ].map { Data($0.utf8) } + [Data([0xff, 0xc3]), Data(repeating: 10, count: 50), Data(repeating: 0xf0, count: 2_100)]
+    let pieces =
+      [
+        "\n", "\\ No newline at end of file\n", "+++ b/other\n", "--- a/other\n", "GIT binary patch\n", "literal 5\n",
+        "@@ -1 +1 @@\n",
+        "@@ -1,9999999999 +1,9999999999 @@\n", "old mode 100644\n", "new mode 100755\n", "Binary files a/x and b/x differ\n",
+        "diff --git a/x b/x\n", "diff --git \"a/\\777\" \"b/\\777\"\n", "diff --git \"a/\\\" \"b/\\\"\n", "diff --git \n",
+        "\0\r\u{202E}", "\"", "\\",
+      ].map { Data($0.utf8) } + [Data([0xff, 0xc3]), Data(repeating: 10, count: 50), Data(repeating: 0xf0, count: 2_100)]
     var random = SystemRandomNumberGenerator()
     let seed = UInt64.random(in: 0...UInt64.max, using: &random)
     var numbers = Seeded(state: seed)

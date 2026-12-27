@@ -32,7 +32,8 @@ extension Refusal {
     case .notAllowed: "This login may not do that. Nothing was done."
     case .notOffered: "This can't be done from here yet. Nothing was done."
     case .confirmationOver: "The time to confirm is over. Nothing was approved. Start the approval again."
-    case .earlierUnsettled: "An earlier request like this from this device is not settled yet. Nothing more was sent. The terminal can still do it."
+    case .earlierUnsettled:
+      "An earlier request like this from this device is not settled yet. Nothing more was sent. The terminal can still do it."
     case .notSaved: "This device couldn't note the request, so nothing was sent. Unlock it, then try again."
     case .notSent(let problem): "Nothing was sent. \(problem.textOnce)"
     case .other("no_stopped_run"): "Nothing of this item is stopped, so there is nothing to let go on."
@@ -118,7 +119,8 @@ extension CommandState.Unresolved {
   /// The same for a command that the factory has accepted.
   public var textAfterAcceptance: String {
     switch self {
-    case .notKnown: "The factory accepted it, but gives no receipt for it now. Nobody knows whether it was done. Look at the present state."
+    case .notKnown:
+      "The factory accepted it, but gives no receipt for it now. Nobody knows whether it was done. Look at the present state."
     case .notAsked(let problem): "The factory accepted it. Whether it is done by now could not be asked. \(problem.text)"
     }
   }

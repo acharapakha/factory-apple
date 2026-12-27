@@ -21,8 +21,12 @@ public struct BoardGeometry: Equatable, Sendable {
     voiceOverEnabled || dynamicTypeSize.isAccessibilitySize || (availableWidth > 0 && availableWidth < minimumPictureWidth)
   }
 
-  public init(columnWidth: CGFloat = 200, cardHeight: CGFloat = 116, rowGap: CGFloat = 16, gutterWidth: CGFloat = 28, rightGutter: CGFloat = 28) {
-    self.columnWidth = columnWidth; self.cardHeight = cardHeight; self.rowGap = rowGap; self.gutterWidth = gutterWidth; self.rightGutter = rightGutter
+  public init(
+    columnWidth: CGFloat = 200, cardHeight: CGFloat = 116, rowGap: CGFloat = 16, gutterWidth: CGFloat = 28,
+    rightGutter: CGFloat = 28
+  ) {
+    self.columnWidth = columnWidth; self.cardHeight = cardHeight; self.rowGap = rowGap; self.gutterWidth = gutterWidth;
+    self.rightGutter = rightGutter
   }
 
   public static func forWidth(_ availableWidth: CGFloat, scale: CGFloat = 1.0) -> BoardGeometry {
@@ -34,8 +38,9 @@ public struct BoardGeometry: Equatable, Sendable {
   }
 
   public func rect(for cell: BoardCell) -> CGRect {
-    CGRect(x: CGFloat(cell.column) * (columnWidth + gutterWidth), y: CGFloat(cell.row) * (cardHeight + rowGap),
-           width: columnWidth, height: cardHeight)
+    CGRect(
+      x: CGFloat(cell.column) * (columnWidth + gutterWidth), y: CGFloat(cell.row) * (cardHeight + rowGap),
+      width: columnWidth, height: cardHeight)
   }
   public func gutterX(afterColumn column: Int, lane: Int, laneCount: Int = 5) -> CGFloat {
     let start = CGFloat(column) * (columnWidth + gutterWidth) + columnWidth
@@ -67,18 +72,24 @@ public struct BoardScene: Equatable, Sendable {
 
 public enum BoardLayout {
   public static func place(columns: [[TicketKey]]) -> [TicketKey: BoardCell] {
-    Dictionary(uniqueKeysWithValues: columns.enumerated().flatMap { c, keys in
-      keys.enumerated().map { r, key in (key, BoardCell(column: c, row: r)) }
-    })
+    Dictionary(
+      uniqueKeysWithValues: columns.enumerated().flatMap { c, keys in
+        keys.enumerated().map { r, key in (key, BoardCell(column: c, row: r)) }
+      })
   }
 
   private static func assignLanes(_ spans: [(start: CGFloat, end: CGFloat)]) -> (lanes: [Int], count: Int) {
     guard !spans.isEmpty else { return ([], 1) }
-    let order = spans.indices.sorted { spans[$0].start == spans[$1].start ? spans[$0].end < spans[$1].end : spans[$0].start < spans[$1].start }
+    let order = spans.indices.sorted {
+      spans[$0].start == spans[$1].start ? spans[$0].end < spans[$1].end : spans[$0].start < spans[$1].start
+    }
     var (assigned, laneEnds) = (Array(repeating: 0, count: spans.count), [CGFloat]())
     for idx in order {
-      if let lane = laneEnds.firstIndex(where: { $0 < spans[idx].start - 0.05 }) { assigned[idx] = lane; laneEnds[lane] = spans[idx].end }
-      else { assigned[idx] = laneEnds.count; laneEnds.append(spans[idx].end) }
+      if let lane = laneEnds.firstIndex(where: { $0 < spans[idx].start - 0.05 }) {
+        assigned[idx] = lane; laneEnds[lane] = spans[idx].end
+      } else {
+        assigned[idx] = laneEnds.count; laneEnds.append(spans[idx].end)
+      }
     }
     return (assigned, max(1, laneEnds.count))
   }
@@ -117,18 +128,22 @@ public enum BoardLayout {
       switch p.leg {
       case .one(let g, let i):
         let gx = geometry.gutterX(afterColumn: g, lane: gutterLanes[g].lanes[i], laneCount: gutterLanes[g].count)
-        return BoardRoute(edge: p.edge, points: [
-          CGPoint(x: p.x1, y: p.outY), CGPoint(x: gx, y: p.outY), CGPoint(x: gx, y: p.inY), CGPoint(x: p.endX, y: p.inY)
-        ], pointsLeftAtEnd: p.left)
+        return BoardRoute(
+          edge: p.edge,
+          points: [
+            CGPoint(x: p.x1, y: p.outY), CGPoint(x: gx, y: p.outY), CGPoint(x: gx, y: p.inY), CGPoint(x: p.endX, y: p.inY),
+          ], pointsLeftAtEnd: p.left)
       case .two(let g1, let i1, let g2, let i2, let row, let gi):
         let gx1 = geometry.gutterX(afterColumn: g1, lane: gutterLanes[g1].lanes[i1], laneCount: gutterLanes[g1].count)
         let gx2 = geometry.gutterX(afterColumn: g2, lane: gutterLanes[g2].lanes[i2], laneCount: gutterLanes[g2].count)
         let alloc = gapLanes[row] ?? ([0], 1)
         let gy = geometry.gapY(belowRow: row, lane: alloc.lanes[gi], laneCount: alloc.count)
-        return BoardRoute(edge: p.edge, points: [
-          CGPoint(x: p.x1, y: p.outY), CGPoint(x: gx1, y: p.outY), CGPoint(x: gx1, y: gy),
-          CGPoint(x: gx2, y: gy), CGPoint(x: gx2, y: p.inY), CGPoint(x: p.endX, y: p.inY),
-        ], pointsLeftAtEnd: p.left)
+        return BoardRoute(
+          edge: p.edge,
+          points: [
+            CGPoint(x: p.x1, y: p.outY), CGPoint(x: gx1, y: p.outY), CGPoint(x: gx1, y: gy),
+            CGPoint(x: gx2, y: gy), CGPoint(x: gx2, y: p.inY), CGPoint(x: p.endX, y: p.inY),
+          ], pointsLeftAtEnd: p.left)
       }
     }
   }
@@ -137,7 +152,9 @@ public enum BoardLayout {
     let columnKeys = projection.columns.map { $0.map(\.id) }
     let cells = place(columns: columnKeys)
     let rowCount = columnKeys.map(\.count).max() ?? 0
-    let rows = (0..<rowCount).map { r in (0..<BoardGeometry.columnCount).map { c in r < columnKeys[c].count ? columnKeys[c][r] : nil } }
+    let rows = (0..<rowCount).map { r in
+      (0..<BoardGeometry.columnCount).map { c in r < columnKeys[c].count ? columnKeys[c][r] : nil }
+    }
     var (visibleBlockers, visibleDependents) = ([TicketKey: [TicketKey]](), [TicketKey: [TicketKey]]())
     for edge in projection.edges where cells[edge.from] != nil && cells[edge.to] != nil {
       visibleBlockers[edge.to, default: []].append(edge.from)
@@ -191,8 +208,9 @@ public final class BoardModel {
     let board: ScreenState<Board>, queue: ScreenState<TicketQueue>, source: String?
     let boardFresh, queueFresh, isAnswerOld: Bool, failureAge: Int?, widthBucket: Int?, scaleBucket: Int
     var withoutLayout: Self {
-      Self(board: board, queue: queue, source: source, boardFresh: boardFresh, queueFresh: queueFresh,
-           isAnswerOld: isAnswerOld, failureAge: failureAge, widthBucket: nil, scaleBucket: 100)
+      Self(
+        board: board, queue: queue, source: source, boardFresh: boardFresh, queueFresh: queueFresh,
+        isAnswerOld: isAnswerOld, failureAge: failureAge, widthBucket: nil, scaleBucket: 100)
     }
   }
 
@@ -249,7 +267,10 @@ public final class BoardModel {
     }.value
 
     guard !Task.isCancelled, currentGen == generation else { return }
-    if lastKey != nil && (projection.edges != builtProj.edges || projection.columns.map { $0.map(\.id) } != builtProj.columns.map { $0.map(\.id) }) {
+    if lastKey != nil
+      && (projection.edges != builtProj.edges
+        || projection.columns.map { $0.map(\.id) } != builtProj.columns.map { $0.map(\.id) })
+    {
       walkTrail = []
     }
     lastKey = nextKey; projection = builtProj; scene = builtScene

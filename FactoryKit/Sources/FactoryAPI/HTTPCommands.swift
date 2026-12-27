@@ -68,9 +68,11 @@ extension HTTPSource {
     switch await transport.send(begin) {
     case .receipt(let receipt):
       let input = Input(
-        operationName: begin.operation, target: id.rawValue, preconditions: ["expectedRevision": nil], payload: begin.body.payload)
+        operationName: begin.operation, target: id.rawValue, preconditions: ["expectedRevision": nil], payload: begin.body.payload
+      )
       guard let digest = input.digest, isSound(receipt, command, begin.operation, begin.body.schemaId, digest),
-        receipt.disposition == .known(.applied) else { throw .noAnswer }
+        receipt.disposition == .known(.applied)
+      else { throw .noAnswer }
     case .refused(let code): throw ["access_denied", "stale_revision"].contains(code) ? .gone : .noAnswer
     case .notSent(let problem): throw problem
     case .lost: throw .noAnswer
@@ -369,7 +371,9 @@ extension HTTPSource {
   }
 
   /// The factory has one code for several things, so it is asked what is so now. `reason` says more than the code.
-  private func refusal(_ code: String, _ reason: String? = nil, of action: FactoryCommand.Action, restored: Bool = false) async -> Refusal {
+  private func refusal(_ code: String, _ reason: String? = nil, of action: FactoryCommand.Action, restored: Bool = false) async
+    -> Refusal
+  {
     switch (action, code) {
     case (.approve(let id, _, _), "stale_revision"), (.reject(let id, _, _), "stale_revision"):
       if restored { return .changed }

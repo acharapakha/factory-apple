@@ -24,9 +24,9 @@ struct BoardScreen: View {
           BoardListView(projection: model.projection, selection: Binding(get: { model.selection }, set: select))
         }
       }
-        .task(id: BoardModel.key(board: boardState, queue: queueState, now: time.date)) {
-          await model.update(board: boardState, queue: queueState, now: time.date)
-        }
+      .task(id: BoardModel.key(board: boardState, queue: queueState, now: time.date)) {
+        await model.update(board: boardState, queue: queueState, now: time.date)
+      }
     }
     .onChange(of: BoardProjection.accessRefusal(board: boardState, queue: queueState), initial: true) {
       model.clearOnAccessRefusal(board: boardState, queue: queueState)
@@ -71,7 +71,9 @@ struct TicketDetailView: View {
       if let ticket {
         if let card = model.projection.ticket(ticket.key) {
           FactoryStateChip(card.stateWord, tone: card.tone)
-        } else if startedItem != nil || ticket.isStarted { FactoryStateChip("Started", tone: .active) }
+        } else if startedItem != nil || ticket.isStarted {
+          FactoryStateChip("Started", tone: .active)
+        }
         OutsideTitleView(ticket.outsideTitle, .h2, isHeading: true)
 
         FactoryCard {
@@ -94,16 +96,18 @@ struct TicketDetailView: View {
         }
 
         SectionHeading(title: "Dependencies")
-        if ticket.dependsOn.isEmpty { Text("Waits for nothing.").factoryFont(.body).foregroundStyle(theme.textSecondary) }
-        else {
+        if ticket.dependsOn.isEmpty {
+          Text("Waits for nothing.").factoryFont(.body).foregroundStyle(theme.textSecondary)
+        } else {
           FactoryCard {
             ForEach(ticket.dependsOn, id: \.key) { dep in
-              let (state, tone): (String, FactoryTone) = switch dep.state {
-              case .known(.closed): ("Closed", .success)
-              case .known(.cancelled): ("Cancelled", .danger)
-              case .known(.open): ("Open", .info)
-              case .known(.unknown), .other: ("State unknown", .attention)
-              }
+              let (state, tone): (String, FactoryTone) =
+                switch dep.state {
+                case .known(.closed): ("Closed", .success)
+                case .known(.cancelled): ("Cancelled", .danger)
+                case .known(.open): ("Open", .info)
+                case .known(.unknown), .other: ("State unknown", .attention)
+                }
               FactoryKeyValueRow(dep.key.rawValue, value: state, tone: tone)
             }
           }
@@ -115,7 +119,11 @@ struct TicketDetailView: View {
       } else if case .failed(let problem) = queue.state {
         // Nothing of the ticket is shown to a login that may not read the queue.
         FactoryEmptyState(title: "Could not read tickets", message: problem.text, tone: .danger) {
-          Button("Try again") { Task { await queue.refresh(); await desk.refresh() } }.buttonStyle(PhoneButtonStyle(.primary))
+          Button("Try again") {
+            Task {
+              await queue.refresh(); await desk.refresh()
+            }
+          }.buttonStyle(PhoneButtonStyle(.primary))
         }
       } else if case .loading = queue.state {
         LoadingCard("Reading tickets…")
@@ -124,9 +132,13 @@ struct TicketDetailView: View {
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
-    .refreshable { async let q: Void = queue.refresh(); async let b: Void = board.refresh(); _ = await (q, b) }
+    .refreshable {
+      async let q: Void = queue.refresh(); async let b: Void = board.refresh(); _ = await (q, b)
+    }
     .navigationTitle(ticketKey.rawValue).navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
-    .task(id: phase == .background) { guard phase != .background else { return }; await command.run() }
+    .task(id: phase == .background) {
+      guard phase != .background else { return }; await command.run()
+    }
     .task(id: BoardModel.key(board: board.state, queue: queue.state, now: .now)) {
       await model.update(board: board.state, queue: queue.state)
     }
@@ -135,7 +147,8 @@ struct TicketDetailView: View {
   @ViewBuilder
   private var startExplanation: some View {
     if !command.offers(.start) {
-      Text("Starting tickets is not offered from here. Use the terminal.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+      Text("Starting tickets is not offered from here. Use the terminal.").factoryFont(.detail).foregroundStyle(
+        theme.textSecondary)
     } else if command.problem != nil || command.state.isUnsettled {
       Text("What you sent last is not settled yet. It stands below.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     } else if command.state != .ready {

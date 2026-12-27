@@ -9,7 +9,9 @@ final class DemoPhoneUITests: XCTestCase {
   private func launch(theme: CheckTheme = .light, textSize: CheckTextSize = .normal, faults: String = "") -> XCUIApplication {
     let app = XCUIApplication()
     var args = ["-DEMO_THEME", theme.rawValue, "-DEMO_TEXT_SIZE", textSize.rawValue]
-    if textSize == .largest { args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"] }
+    if textSize == .largest {
+      args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+    }
     if !faults.isEmpty { args += ["-DEMO_FAULTS", faults] }
     // Before the launch: a launch that fails stops the test here, and the app must not stay behind.
     addTeardownBlock { app.terminate() }
@@ -37,7 +39,8 @@ final class DemoPhoneUITests: XCTestCase {
       for textSize in CheckTextSize.allCases {
         let app = launch(theme: theme, textSize: textSize)
         attach(app, name: "phone-clean-\(theme.rawValue)-\(textSize.rawValue).png")
-        let (checked, findings) = try PhoneAudit.audit(app, required: CheckDemoScreen.requiredIDs, isLargest: textSize == .largest)
+        let (checked, findings) = try PhoneAudit.audit(
+          app, required: CheckDemoScreen.requiredIDs, isLargest: textSize == .largest)
         XCTAssertGreaterThan(checked, 0); XCTAssertEqual(findings, [], "Unexpected findings for \(theme) \(textSize)")
       }
     }
@@ -45,7 +48,8 @@ final class DemoPhoneUITests: XCTestCase {
     for step in CheckStep.demoWalk {
       switch step {
       case .type(let id, let text):
-        let f = app.textFields[id].firstMatch; XCTAssertTrue(f.waitForExistence(timeout: 5), "Missing \(id)"); f.tap(); f.typeText(text)
+        let f = app.textFields[id].firstMatch; XCTAssertTrue(f.waitForExistence(timeout: 5), "Missing \(id)"); f.tap();
+        f.typeText(text)
       case .choose(let container, let option):
         let btn = app.otherElements[container].firstMatch.buttons[option].firstMatch
         XCTAssertTrue(btn.waitForExistence(timeout: 5), "Missing \(option) in \(container)"); btn.tap()
@@ -73,7 +77,9 @@ final class DemoPhoneUITests: XCTestCase {
       let (checked, findings) = try PhoneAudit.audit(app)
       let kind = expectedKind(fault)
       XCTAssertGreaterThan(checked, 0)
-      XCTAssertTrue(findings.contains { $0.kind == kind && $0.element == fault.elementID }, "Expected \(kind) on \(fault.elementID), got \(findings)")
+      XCTAssertTrue(
+        findings.contains { $0.kind == kind && $0.element == fault.elementID },
+        "Expected \(kind) on \(fault.elementID), got \(findings)")
       XCTAssertEqual(Set(findings.map(\.kind)), [kind], "Unexpected extra kinds for \(fault.rawValue): \(findings)")
     }
   }
@@ -81,12 +87,15 @@ final class DemoPhoneUITests: XCTestCase {
   func testAllFiveFaultsTogether() throws {
     let app = launch(faults: "all")
     // Also what is not there, and a text where somebody has to be able to do something.
-    let (checked, findings) = try PhoneAudit.audit(app, required: ["demo.heading", "demo.gone"], controls: ["demo.submit", "demo.heading"])
+    let (checked, findings) = try PhoneAudit.audit(
+      app, required: ["demo.heading", "demo.gone"], controls: ["demo.submit", "demo.heading"])
     XCTAssertEqual(findings.filter { $0.kind == .missing }.map(\.element), ["demo.gone", "demo.heading"], "\(findings)")
     XCTAssertGreaterThan(checked, 0)
     for fault in DemoFault.allCases {
       let kind = expectedKind(fault)
-      XCTAssertTrue(findings.contains { $0.kind == kind && $0.element == fault.elementID }, "Missing \(kind) on \(fault.elementID) in \(findings)")
+      XCTAssertTrue(
+        findings.contains { $0.kind == kind && $0.element == fault.elementID },
+        "Missing \(kind) on \(fault.elementID) in \(findings)")
     }
   }
 }

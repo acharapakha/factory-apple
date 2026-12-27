@@ -32,7 +32,9 @@ extension UUID {
 
 /// One part of a path. An ID can hold signs that would end it.
 func segment(_ text: String) -> String {
-  text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.intersection(.init(charactersIn: "\0"..."\u{7f}")).union(.init(charactersIn: "-._~"))) ?? ""
+  text.addingPercentEncoding(
+    withAllowedCharacters: .alphanumerics.intersection(.init(charactersIn: "\0"..."\u{7f}")).union(.init(charactersIn: "-._~")))
+    ?? ""
 }
 
 private struct AnyKey: CodingKey {

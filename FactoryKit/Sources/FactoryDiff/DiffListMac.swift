@@ -40,7 +40,8 @@
     func update(_ look: DiffLook) {
       guard size.width > 0, let change = controller.change, let next = controller.rows else { return self.look = look }
       let old = layout?.change.id == change.id ? layout : nil
-      let new = old.flatMap { $0.width == size.width && $0.viewport == size.height && $0.look == look ? $0 : nil }
+      let new =
+        old.flatMap { $0.width == size.width && $0.viewport == size.height && $0.look == look ? $0 : nil }
         ?? DiffLayout(change, look, width: size.width, viewport: size.height)
       if old !== new || rows != next {
         let anchor = old == nil ? nil : anchor()

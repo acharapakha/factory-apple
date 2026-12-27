@@ -66,23 +66,25 @@ public struct CheckDemoScreen: View {
   private var border: Color { dark ? Color(red: 0.34, green: 0.37, blue: 0.42) : Color(red: 0.68, green: 0.70, blue: 0.74) }
 
   #if os(iOS)
-  private var minHit: CGFloat { 44 }
-  private var titleFont: Font { .title2.weight(.semibold) }
-  private var bodyFont: Font { .body }
-  private var smallFont: Font { .footnote }
+    private var minHit: CGFloat { 44 }
+    private var titleFont: Font { .title2.weight(.semibold) }
+    private var bodyFont: Font { .body }
+    private var smallFont: Font { .footnote }
   #else
-  private var minHit: CGFloat { 28 }
-  private var titleFont: Font { .system(size: 18 * textSize.scaleFactor, weight: .semibold) }
-  private var bodyFont: Font { .system(size: 13 * textSize.scaleFactor) }
-  private var smallFont: Font { .system(size: 11 * textSize.scaleFactor) }
+    private var minHit: CGFloat { 28 }
+    private var titleFont: Font { .system(size: 18 * textSize.scaleFactor, weight: .semibold) }
+    private var bodyFont: Font { .system(size: 13 * textSize.scaleFactor) }
+    private var smallFont: Font { .system(size: 11 * textSize.scaleFactor) }
   #endif
 
   public var body: some View {
     #if os(iOS)
-    let v = ScrollView { content.padding(16) }.scrollDismissesKeyboard(.immediately).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
-    if textSize == .largest { v.dynamicTypeSize(.accessibility5 ... .accessibility5) } else { v }
+      let v = ScrollView { content.padding(16) }.scrollDismissesKeyboard(.immediately).frame(
+        maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
+      ).background(bg)
+      if textSize == .largest { v.dynamicTypeSize(.accessibility5 ... .accessibility5) } else { v }
     #else
-    content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
+      content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(bg)
     #endif
   }
 
@@ -91,17 +93,23 @@ public struct CheckDemoScreen: View {
       Text("Release Checklist").font(titleFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("demo.heading").accessibilityAddTraits(.isHeader)
       // Only the lines of a field can be touched, not the box around them: three are high enough.
-      TextField("Enter note", text: $note, axis: .vertical).lineLimit(3...6).textFieldStyle(.plain).font(bodyFont).foregroundStyle(ink)
+      TextField("Enter note", text: $note, axis: .vertical).lineLimit(3...6).textFieldStyle(.plain).font(bodyFont)
+        .foregroundStyle(ink)
         .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: minHit).background(surface)
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(border)).accessibilityLabel("Release note").accessibilityIdentifier("demo.note")
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(border)).accessibilityLabel("Release note").accessibilityIdentifier(
+          "demo.note")
       HStack(spacing: 8) {
         ForEach(["Low", "Normal", "High"], id: \.self) { option in
           let on = priority == option
-          Button { priority = option } label: {
+          Button {
+            priority = option
+          } label: {
             Text(option).font(on ? bodyFont.weight(.semibold) : bodyFont).foregroundStyle(on ? accentInk : ink)
               .padding(.horizontal, 12).frame(minWidth: minHit, minHeight: minHit).background(on ? accent : surface)
-              .clipShape(RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? accent : border))
-          }.buttonStyle(.plain).accessibilityLabel(option).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("demo.priority.\(option.lowercased())")
+              .clipShape(RoundedRectangle(cornerRadius: 6)).overlay(
+                RoundedRectangle(cornerRadius: 6).stroke(on ? accent : border))
+          }.buttonStyle(.plain).accessibilityLabel(option).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier(
+            "demo.priority.\(option.lowercased())")
         }
       }.accessibilityElement(children: .contain).accessibilityIdentifier("demo.priority")
       Button {
@@ -111,31 +119,50 @@ public struct CheckDemoScreen: View {
         Text("Record").font(bodyFont.weight(.semibold)).foregroundStyle(accentInk).padding(.horizontal, 14)
           .frame(minWidth: minHit, minHeight: minHit).background(accent).clipShape(RoundedRectangle(cornerRadius: 6))
       }.buttonStyle(.plain).accessibilityLabel("Record").accessibilityIdentifier("demo.submit")
-      Text(status).font(bodyFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.status")
+      Text(status).font(bodyFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier(
+        "demo.status")
       let digest = "Build digest sha256:9f84b2c1d0e7a43198bc52ef7109ab34"
       #if os(macOS)
-      Text(digest).font(smallFont).foregroundStyle(muted).lineLimit(1).frame(maxWidth: 180, alignment: .leading).help(digest).accessibilityHint("").accessibilityIdentifier("demo.refWithHelp")
+        Text(digest).font(smallFont).foregroundStyle(muted).lineLimit(1).frame(maxWidth: 180, alignment: .leading).help(digest)
+          .accessibilityHint("").accessibilityIdentifier("demo.refWithHelp")
       #else
-      Text(digest).font(smallFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.refWithHelp")
+        Text(digest).font(smallFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier(
+          "demo.refWithHelp")
       #endif
       if faults.contains(.unnamed) {
-        Button { taps += 1 } label: { Circle().fill(accent).frame(width: minHit, height: minHit) }
-          .buttonStyle(.plain).accessibilityLabel("").accessibilityIdentifier(DemoFault.unnamed.elementID)
+        Button {
+          taps += 1
+        } label: {
+          Circle().fill(accent).frame(width: minHit, height: minHit)
+        }
+        .buttonStyle(.plain).accessibilityLabel("").accessibilityIdentifier(DemoFault.unnamed.elementID)
       }
       if faults.contains(.smallTarget) {
-        Button { taps += 1 } label: { Image(systemName: "plus").foregroundStyle(accentInk).frame(width: 16, height: 16).background(accent) }
-          .buttonStyle(.plain).accessibilityLabel("Tiny").accessibilityIdentifier(DemoFault.smallTarget.elementID)
+        Button {
+          taps += 1
+        } label: {
+          Image(systemName: "plus").foregroundStyle(accentInk).frame(width: 16, height: 16).background(accent)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Tiny").accessibilityIdentifier(DemoFault.smallTarget.elementID)
       }
       if faults.contains(.lowContrast) {
-        Text("Low contrast notice").font(bodyFont).foregroundStyle(faint).padding(4).background(bg).accessibilityIdentifier(DemoFault.lowContrast.elementID)
+        Text("Low contrast notice").font(bodyFont).foregroundStyle(faint).padding(4).background(bg).accessibilityIdentifier(
+          DemoFault.lowContrast.elementID)
       }
       if faults.contains(.shortenedText) {
         Text("Release archive verification failed because two signatures did not match the build manifest")
-          .font(bodyFont).foregroundStyle(ink).lineLimit(1).frame(width: 110, alignment: .leading).accessibilityIdentifier(DemoFault.shortenedText.elementID)
+          .font(bodyFont).foregroundStyle(ink).lineLimit(1).frame(width: 110, alignment: .leading).accessibilityIdentifier(
+            DemoFault.shortenedText.elementID)
       }
       if faults.contains(.outsideWindow) {
-        Button { taps += 1 } label: { Text("Edge").font(bodyFont.weight(.semibold)).foregroundStyle(accentInk).padding(.horizontal, 12).frame(minHeight: minHit).background(accent) }
-          .buttonStyle(.plain).accessibilityLabel("Edge").accessibilityIdentifier(DemoFault.outsideWindow.elementID).offset(x: 900)
+        Button {
+          taps += 1
+        } label: {
+          Text("Edge").font(bodyFont.weight(.semibold)).foregroundStyle(accentInk).padding(.horizontal, 12).frame(
+            minHeight: minHit
+          ).background(accent)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Edge").accessibilityIdentifier(DemoFault.outsideWindow.elementID).offset(x: 900)
       }
     }
   }

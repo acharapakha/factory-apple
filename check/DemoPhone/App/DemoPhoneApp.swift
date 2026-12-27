@@ -13,8 +13,9 @@ struct DemoPhoneApp: App {
     func arg(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     theme = arg("-DEMO_THEME").flatMap(CheckTheme.init(rawValue:)) ?? .light
     textSize = arg("-DEMO_TEXT_SIZE").flatMap(CheckTextSize.init(rawValue:)) ?? .normal
-    do { faults = try arg("-DEMO_FAULTS").map(DemoFault.parseStrict) ?? [] }
-    catch { fatalError("Invalid -DEMO_FAULTS: \(error.localizedDescription)") }
+    do { faults = try arg("-DEMO_FAULTS").map(DemoFault.parseStrict) ?? [] } catch {
+      fatalError("Invalid -DEMO_FAULTS: \(error.localizedDescription)")
+    }
   }
 
   var body: some Scene {

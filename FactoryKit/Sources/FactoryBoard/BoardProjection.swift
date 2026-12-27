@@ -13,10 +13,20 @@ public enum BoardColumn: Int, CaseIterable, Hashable, Sendable {
 public enum BoardQueueState: String, Hashable, Codable, Sendable {
   case ready, wasReady = "was_ready", waiting, look
   public var word: String {
-    switch self { case .ready: "Ready"; case .wasReady: "Was ready"; case .waiting: "Waiting"; case .look: "Needs a look" }
+    switch self {
+    case .ready: "Ready";
+    case .wasReady: "Was ready";
+    case .waiting: "Waiting";
+    case .look: "Needs a look"
+    }
   }
   public var tone: FactoryTone {
-    switch self { case .ready: .success; case .wasReady: .neutral; case .waiting: .info; case .look: .attention }
+    switch self {
+    case .ready: .success;
+    case .wasReady: .neutral;
+    case .waiting: .info;
+    case .look: .attention
+    }
   }
 }
 
@@ -68,7 +78,9 @@ public struct BoardCard: Identifiable, Hashable, Sendable {
   }
   public var priorityText: String? { priority.map { $0 == .known(.none) ? "No priority" : "Priority: \($0.word)" } }
   public var circleSentence: String? {
-    circle.isEmpty ? nil : "These tickets wait for each other: \(circle.map(\.rawValue).joined(separator: ", ")). Somebody has to remove one link."
+    circle.isEmpty
+      ? nil
+      : "These tickets wait for each other: \(circle.map(\.rawValue).joined(separator: ", ")). Somebody has to remove one link."
   }
   /// Why it isn't ready, for a card with little room. What somebody should look at comes first: such a wait never ends.
   public var shortReason: String {
@@ -83,7 +95,9 @@ public struct BoardCard: Identifiable, Hashable, Sendable {
     if let ticketNote { parts.append(ticketNote) }
     if let priorityText { parts.append(priorityText) }
     if let circleSentence { parts.append(circleSentence) }
-    if !blockers.isEmpty { parts.append("Waits for: \(blockers.map { "\($0.key.rawValue), \($0.says)" }.joined(separator: "; "))") }
+    if !blockers.isEmpty {
+      parts.append("Waits for: \(blockers.map { "\($0.key.rawValue), \($0.says)" }.joined(separator: "; "))")
+    }
     if doneDependencies > 0 { parts.append("\(doneDependencies) more \(doneDependencies == 1 ? "is" : "are") done") }
     if !holdsUp.isEmpty { parts.append("Waiting for it: \(holdsUp.map(\.rawValue).joined(separator: ", "))") }
     return parts.joined(separator: ". ")
@@ -109,8 +123,10 @@ public struct BoardProjection: Equatable, Sendable {
   public static let loading = empty(.loading)
   public static func refused(_ problem: SourceProblem) -> BoardProjection { empty(.failed(problem.text)) }
   private static func empty(_ phase: BoardPhase) -> BoardProjection {
-    .init(projectName: nil, trackerName: Tracker.name(of: nil), phase: phase, isCurrent: false, isComplete: false,
-          backlogCount: 0, isBacklogComplete: true, notices: [], columns: emptyColumns, cardsByID: [:], edges: [], inProgressCount: nil, startHold: nil)
+    .init(
+      projectName: nil, trackerName: Tracker.name(of: nil), phase: phase, isCurrent: false, isComplete: false,
+      backlogCount: 0, isBacklogComplete: true, notices: [], columns: emptyColumns, cardsByID: [:], edges: [],
+      inProgressCount: nil, startHold: nil)
   }
 
   public static func accessRefusal<A, B>(board: ScreenState<A>, queue: ScreenState<B>) -> SourceProblem? {
@@ -143,7 +159,9 @@ public struct BoardProjection: Equatable, Sendable {
   }
 
   public var isEmpty: Bool { cardsByID.isEmpty }
-  public var backlogText: String { isBacklogComplete ? (backlogCount == 0 ? "none" : "\(backlogCount)") : "\(backlogCount) or more" }
+  public var backlogText: String {
+    isBacklogComplete ? (backlogCount == 0 ? "none" : "\(backlogCount)") : "\(backlogCount) or more"
+  }
   public var waitingCount: Int { columns[BoardColumn.waiting.rawValue].count + columns[BoardColumn.later.rawValue].count }
   public var readyCount: Int { isCurrent ? columns[BoardColumn.ready.rawValue].count : 0 }
   public var wasReadyCount: Int { isCurrent ? 0 : columns[BoardColumn.ready.rawValue].count }
@@ -172,9 +190,11 @@ public struct BoardProjection: Equatable, Sendable {
     let effectiveSource = source ?? queue?.source
     let tracker = Tracker.name(of: effectiveSource)
     let isAnswerOld = answer.map { now.timeIntervalSince($0.at) > answerMaxAge } ?? false
-    let isCurrent = boardState.isFresh(at: now) && queueState.isFresh(at: now) && queue?.failure == nil && answer != nil && !isAnswerOld
-    let notices = buildNotices(boardState: boardState, queueState: queueState, effectiveSource: effectiveSource,
-                               tracker: tracker, isAnswerOld: isAnswerOld, now: now)
+    let isCurrent =
+      boardState.isFresh(at: now) && queueState.isFresh(at: now) && queue?.failure == nil && answer != nil && !isAnswerOld
+    let notices = buildNotices(
+      boardState: boardState, queueState: queueState, effectiveSource: effectiveSource,
+      tracker: tracker, isAnswerOld: isAnswerOld, now: now)
     let tickets = answer?.tickets ?? []
     var indexByKey: [TicketKey: Int] = Dictionary(minimumCapacity: tickets.count)
     for (idx, ticket) in tickets.enumerated() where indexByKey[ticket.key] == nil { indexByKey[ticket.key] = idx }
@@ -217,16 +237,19 @@ public struct BoardProjection: Equatable, Sendable {
         continue
       }
       let deps = ticketDeps[i]
-      let qState: BoardQueueState = deps.isConsistentReady ? (isCurrent ? .ready : .wasReady) : (deps.needsLook ? .look : .waiting)
-      let col: BoardColumn = deps.isConsistentReady
+      let qState: BoardQueueState =
+        deps.isConsistentReady ? (isCurrent ? .ready : .wasReady) : (deps.needsLook ? .look : .waiting)
+      let col: BoardColumn =
+        deps.isConsistentReady
         ? .ready : ((!deps.circle.isEmpty || deps.blockers.contains { waitingKeys.contains($0.key) }) ? .later : .waiting)
-      columns[col.rawValue].append(BoardCard(
-        id: ticket.key, title: ticket.outsideTitle, priority: ticket.priority, createdAt: ticket.createdAt,
-        url: Tracker.link(ticket.url, source: effectiveSource), column: col, kind: .queue(qState),
-        stateWord: qState.word, tone: qState.tone,
-        summary: queueSummary(blockers: deps.blockers, done: deps.done, unknownEmpty: qState == .look && deps.blockers.isEmpty),
-        blockers: deps.blockers, circle: deps.circle, doneDependencies: deps.done, holdsUp: holdsUpByKey[ticket.key] ?? []
-      ))
+      columns[col.rawValue].append(
+        BoardCard(
+          id: ticket.key, title: ticket.outsideTitle, priority: ticket.priority, createdAt: ticket.createdAt,
+          url: Tracker.link(ticket.url, source: effectiveSource), column: col, kind: .queue(qState),
+          stateWord: qState.word, tone: qState.tone,
+          summary: queueSummary(blockers: deps.blockers, done: deps.done, unknownEmpty: qState == .look && deps.blockers.isEmpty),
+          blockers: deps.blockers, circle: deps.circle, doneDependencies: deps.done, holdsUp: holdsUpByKey[ticket.key] ?? []
+        ))
     }
 
     var needsYouWork: [(rank: Int, seq: Int, card: BoardCard)] = []
@@ -256,8 +279,11 @@ public struct BoardProjection: Equatable, Sendable {
         return deps?.needsLook == true ? "The ticket with this key needs attention." : nil
       }
       let needsPerson = request != nil || needed.contains(item.id)
-      let tone: FactoryTone = isStuck || mark != nil ? .danger
-        : ((request != nil || status.attention == .needsYou) ? .attention
+      let tone: FactoryTone =
+        isStuck || mark != nil
+        ? .danger
+        : ((request != nil || status.attention == .needsYou)
+          ? .attention
           : (status.attention == .working ? .active : (status.attention == .waiting ? .info : .neutral)))
       let card = BoardCard(
         id: cardID, title: item.outsideTitle, priority: qt?.priority,
@@ -272,30 +298,41 @@ public struct BoardProjection: Equatable, Sendable {
       if needsPerson {
         let rank = isStuck ? 0 : request != nil ? 1 : (status.attention == .needsYou ? 2 : 3)
         needsYouWork.append((rank, rank == 1 ? request.flatMap { urgency[$0.id] } ?? seq : seq, card))
-      } else { inProgressWork.append(card) }
+      } else {
+        inProgressWork.append(card)
+      }
     }
     for approval in board?.loneApprovals ?? [] {
       let mark = approval.critical.warning
-      let summary = approval.item == nil ? "It waits for your approval." : "It waits for your approval. Its item is older than those shown here."
+      let summary =
+        approval.item == nil
+        ? "It waits for your approval." : "It waits for your approval. Its item is older than those shown here."
       let key = TicketKey(approval.id.rawValue)
       let id = indexByKey[key] == nil && byKey[key] == nil ? key : TicketKey("Approval (\(key))")
-      needsYouWork.append((1, urgency[approval.id] ?? 0, BoardCard(
-        id: id, title: approval.outsideTitle, createdAt: approval.askedAt,
-        column: .needsYou, kind: .approval(approval), stateWord: mark ?? Attention.needsYou.word, tone: mark == nil ? .attention : .danger, summary: summary
-      )))
+      needsYouWork.append(
+        (
+          1, urgency[approval.id] ?? 0,
+          BoardCard(
+            id: id, title: approval.outsideTitle, createdAt: approval.askedAt,
+            column: .needsYou, kind: .approval(approval), stateWord: mark ?? Attention.needsYou.word,
+            tone: mark == nil ? .attention : .danger, summary: summary
+          )
+        ))
     }
     columns[BoardColumn.needsYou.rawValue] = needsYouWork.sorted { ($0.rank, $0.seq) < ($1.rank, $1.seq) }.map(\.card)
-    columns[BoardColumn.inProgress.rawValue] = inProgressWork + started.compactMap { i, t in
-      guard byKey[t.key] == nil else { return nil }
-      let deps = ticketDeps[i]
-      return BoardCard(
-        id: t.key, title: t.outsideTitle, priority: t.priority, createdAt: t.createdAt,
-        url: Tracker.link(t.url, source: effectiveSource), column: .inProgress, kind: .trackerInProgress,
-        stateWord: deps.needsLook ? BoardQueueState.look.word : "In progress", tone: deps.needsLook ? .attention : .active,
-        summary: "In progress in \(tracker) or this factory.",
-        blockers: deps.blockers, circle: deps.circle, doneDependencies: deps.done, holdsUp: holdsUpByKey[t.key] ?? []
-      )
-    }
+    columns[BoardColumn.inProgress.rawValue] =
+      inProgressWork
+      + started.compactMap { i, t in
+        guard byKey[t.key] == nil else { return nil }
+        let deps = ticketDeps[i]
+        return BoardCard(
+          id: t.key, title: t.outsideTitle, priority: t.priority, createdAt: t.createdAt,
+          url: Tracker.link(t.url, source: effectiveSource), column: .inProgress, kind: .trackerInProgress,
+          stateWord: deps.needsLook ? BoardQueueState.look.word : "In progress", tone: deps.needsLook ? .attention : .active,
+          summary: "In progress in \(tracker) or this factory.",
+          blockers: deps.blockers, circle: deps.circle, doneDependencies: deps.done, holdsUp: holdsUpByKey[t.key] ?? []
+        )
+      }
 
     // A queue with the same key twice never gets here. Should one, the first card counts as everywhere else.
     let cardsByID = Dictionary(columns.joined().map { ($0.id, $0) }) { first, _ in first }
@@ -319,7 +356,8 @@ public struct BoardProjection: Equatable, Sendable {
     return BoardProjection(
       projectName: board?.project, trackerName: tracker, phase: phase, isCurrent: isCurrent,
       isComplete: answer?.isComplete ?? false, backlogCount: backlogCount, isBacklogComplete: isBacklogComplete,
-      notices: notices, columns: columns, cardsByID: cardsByID, edges: edges, inProgressCount: answer == nil ? nil : started.count,
+      notices: notices, columns: columns, cardsByID: cardsByID, edges: edges,
+      inProgressCount: answer == nil ? nil : started.count,
       startHold: isHeld ? StartHold.openWork(openWork).text : nil
     )
   }
@@ -330,14 +368,18 @@ public struct BoardProjection: Equatable, Sendable {
   ) -> BoardBlocker {
     let target = indexByKey[dep.key].map { tickets[$0] }
     let (state, says): (BoardBlockerState, String) =
-      if dep.state == .known(.cancelled) { (.look, "Cancelled, so it was never done. Somebody should look.") }
-      else if dep.state != .known(.open) { (.look, "Its state is unknown. Somebody should look.") }
-      else if target?.isStarted == true { (.working, "In progress") }
-      else if let target {
+      if dep.state == .known(.cancelled) {
+        (.look, "Cancelled, so it was never done. Somebody should look.")
+      } else if dep.state != .known(.open) {
+        (.look, "Its state is unknown. Somebody should look.")
+      } else if target?.isStarted == true { (.working, "In progress") } else if let target {
         if target.isReady != target.dependsOn.allSatisfy({ $0.state == .known(.closed) }) {
           (.look, "Its state is unknown. Somebody should look.")
-        } else if !target.isReady { (.waiting, "Waits for others itself") }
-        else { isCurrent ? (.ready, "Ready to pick up") : (.wasReady, "Was ready to pick up") }
+        } else if !target.isReady {
+          (.waiting, "Waits for others itself")
+        } else {
+          isCurrent ? (.ready, "Ready to pick up") : (.wasReady, "Was ready to pick up")
+        }
       } else { (.waiting, "Open") }
     return BoardBlocker(key: dep.key, state: state, says: says)
   }
@@ -352,8 +394,7 @@ public struct BoardProjection: Equatable, Sendable {
       (index[v], low[v]) = (next, next); next += 1
       stack.append(v); onStack[v] = true
       for w in adjacency[v] {
-        if index[w] == -1 { visit(w); low[v] = min(low[v], low[w]) }
-        else if onStack[w] { low[v] = min(low[v], index[w]) }
+        if index[w] == -1 { visit(w); low[v] = min(low[v], low[w]) } else if onStack[w] { low[v] = min(low[v], index[w]) }
       }
       guard low[v] == index[v] else { return }
       var comp: [Int] = []
@@ -391,18 +432,29 @@ public struct BoardProjection: Equatable, Sendable {
     if let queue = queueState.value {
       if let f = queue.failure {
         let tail = queue.answer != nil ? "The tickets below are from before that." : "Which tickets are ready is unknown."
-        add("tracker-failure", .danger, "\(capitalized(tracker)) gave no answer", "Last try \(Clock.age(of: f.at, at: now)). \(f.text) \(tail)")
+        add(
+          "tracker-failure", .danger, "\(capitalized(tracker)) gave no answer",
+          "Last try \(Clock.age(of: f.at, at: now)). \(f.text) \(tail)")
       }
       if let answer = queue.answer {
-        if isAnswerOld { add("answer-old", .attention, "Old ticket list", "As of \(Clock.short(answer.at)). Which tickets are ready now is unknown.") }
+        if isAnswerOld {
+          add(
+            "answer-old", .attention, "Old ticket list",
+            "As of \(Clock.short(answer.at)). Which tickets are ready now is unknown.")
+        }
         if !answer.isComplete {
-          add("answer-incomplete", .attention, "Incomplete ticket list", "The list is not complete. \(capitalized(tracker)) has more tickets than are shown here, or it changed while it was read.")
+          add(
+            "answer-incomplete", .attention, "Incomplete ticket list",
+            "The list is not complete. \(capitalized(tracker)) has more tickets than are shown here, or it changed while it was read."
+          )
         }
       } else if queue.failure == nil {
         if effectiveSource == nil && !queue.isAsking {
           add("no-tracker", .neutral, "No ticket tracker", "This project has no ticket tracker that the factory can read.")
         } else {
-          add("answer-missing", .info, "No ticket list yet", queue.isAsking ? "\(capitalized(tracker)) is being asked." : "No answer from \(tracker) yet.")
+          add(
+            "answer-missing", .info, "No ticket list yet",
+            queue.isAsking ? "\(capitalized(tracker)) is being asked." : "No answer from \(tracker) yet.")
         }
       }
     }
@@ -417,7 +469,9 @@ public struct BoardProjection: Equatable, Sendable {
     let boardLoading = if case .loading = boardState { true } else { false }
     if !hasCards, !boardLoading, let queue = queueState.value, effectiveSource == nil,
       queue.answer == nil, queue.failure == nil, !queue.isAsking, notices.allSatisfy({ $0.id == "no-tracker" })
-    { return .noTracker }
+    {
+      return .noTracker
+    }
     if boardState.value == nil && queueState.value?.answer == nil {
       if case .failed(let p) = queueState { return .failed(p.text) }
       if case .failed(let p) = boardState { return .failed(p.text) }
@@ -430,18 +484,23 @@ public struct BoardProjection: Equatable, Sendable {
     }
     if !hasCards && notices.isEmpty && isCurrent
       && queueState.value?.answer?.isComplete == true && boardState.value?.nobodyIsNeeded == true
-    { return (backlogCount == 0 && isBacklogComplete) ? .allDone : .noTicketsToDo }
+    {
+      return (backlogCount == 0 && isBacklogComplete) ? .allDone : .noTicketsToDo
+    }
     return .content
   }
 
   private static func queueSummary(blockers: [BoardBlocker], done: Int, unknownEmpty: Bool) -> String {
     let doneWord = "\(done) \(done == 1 ? "dependency" : "dependencies") done."
     if unknownEmpty {
-      return done > 0 ? "Its readiness is unknown. Somebody should look. \(doneWord)" : "Its readiness is unknown. Somebody should look."
+      return done > 0
+        ? "Its readiness is unknown. Somebody should look. \(doneWord)" : "Its readiness is unknown. Somebody should look."
     }
     guard !blockers.isEmpty else { return done > 0 ? doneWord : "" }
     let noun = blockers.count == 1 ? "ticket" : "tickets"
-    return done > 0 ? "Waits for \(blockers.count) \(noun). \(done) more \(done == 1 ? "is" : "are") done." : "Waits for \(blockers.count) \(noun)."
+    return done > 0
+      ? "Waits for \(blockers.count) \(noun). \(done) more \(done == 1 ? "is" : "are") done."
+      : "Waits for \(blockers.count) \(noun)."
   }
 }
 

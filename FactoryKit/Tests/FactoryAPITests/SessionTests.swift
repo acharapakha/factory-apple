@@ -94,13 +94,15 @@ private final class Gate: Sendable {
       if parts.last == "capabilities" {
         let id = parts[2]
         return answer(
-          #"{"projectId":"\#(id)","name":"Name of \#(id)","versions":\#(versions),"operations":["SubmitIntake","GetTicket","GetTicketQueue","GetCommand"],"channels":[]}"#)
+          #"{"projectId":"\#(id)","name":"Name of \#(id)","versions":\#(versions),"operations":["SubmitIntake","GetTicket","GetTicketQueue","GetCommand"],"channels":[]}"#
+        )
       }
       if parts.last == "tickets" { return (try? queue(change: ["projectId": parts[2]])).map { .init(body: $0) } }
       if let sent = question.json, let id = sent["commandId"] as? String,
         let ticket = (sent["payload"] as? NSDictionary)?["ticketRef"] as? String
       {
-        let input = #"{"operationName":"SubmitIntake","payload":{"ticketRef":"\#(ticket)"},"preconditions":{"expectedRevision":"\#(textRevision)"},"target":"\#(ticket)"}"#
+        let input =
+          #"{"operationName":"SubmitIntake","payload":{"ticketRef":"\#(ticket)"},"preconditions":{"expectedRevision":"\#(textRevision)"},"target":"\#(ticket)"}"#
         set { $0.sent[person, default: [:]][id] = HTTPSource.digest(Data(input.utf8)) }
       }
       guard parts.contains("commands"), let id = parts.last else { return LocalServer.Answer.none }
@@ -1160,7 +1162,9 @@ func theLastOfTwoSignInsIsKept(thenSignsOut: Bool) async throws {
       later.append(
         Task {
           hasBegun = true
-          if step == 2 { _ = await session.signOut() } else {
+          if step == 2 {
+            _ = await session.signOut()
+          } else {
             await session.signIn(address: server.address.absoluteString, login: "made-up-2")
           }
         })
@@ -1260,7 +1264,9 @@ private final class EndingLogins: LoginStore {
   }
   logins.changed.withLock { $0 = look }
   let center = NotificationCenter.default
-  let observer = center.addObserver(forName: UserDefaults.didChangeNotification, object: device.settings, queue: nil) { _ in look() }
+  let observer = center.addObserver(forName: UserDefaults.didChangeNotification, object: device.settings, queue: nil) { _ in
+    look()
+  }
   for (login, server) in [("made-up-1", servers[0]), ("made-up-2", servers[0]), ("made-up-1", servers[1])] {
     await session.signIn(address: server.address.absoluteString, login: login)
     _ = try? await source(session)?.send(FactoryCommand(start))

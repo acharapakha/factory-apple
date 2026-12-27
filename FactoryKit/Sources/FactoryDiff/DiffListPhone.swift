@@ -16,7 +16,9 @@
     /// Where the reader was when the rows were laid out last. With a new width it is too late to ask.
     private var reading: (DiffRows.Row, CGFloat)?
     var pasteboard = UIPasteboard.general
-    var configuration = { (provider: @escaping UIContextMenuActionProvider) in UIContextMenuConfiguration(actionProvider: provider) }
+    var configuration = { (provider: @escaping UIContextMenuActionProvider) in
+      UIContextMenuConfiguration(actionProvider: provider)
+    }
 
     init(_ controller: DiffController, _ look: DiffLook) {
       (self.controller, self.look) = (controller, look)
@@ -193,7 +195,8 @@
 
     override var canBecomeFirstResponder: Bool { true }
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-      action == #selector(copy(_:)) ? indexPathsForSelectedRows?.isEmpty == false : super.canPerformAction(action, withSender: sender)
+      action == #selector(copy(_:))
+        ? indexPathsForSelectedRows?.isEmpty == false : super.canPerformAction(action, withSender: sender)
     }
     override func copy(_ sender: Any?) { pasteboard.string = controller.copy(lines(indexPathsForSelectedRows ?? [])) }
   }

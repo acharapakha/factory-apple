@@ -21,13 +21,17 @@ struct ItemDetailScreen: View {
     PhoneScroll {
       StaleBanner(state: board.state, isAsking: board.isAsking) { await desk.refresh() }
       if board.state.isFresh { StaleBanner(state: detail.state, isAsking: detail.isAsking) { await detail.refresh() } }
-      if let item = board.state.value?.item(itemID) { itemBody(item) }
-      else if case .failed(let problem) = board.state {
+      if let item = board.state.value?.item(itemID) {
+        itemBody(item)
+      } else if case .failed(let problem) = board.state {
         FactoryEmptyState(title: "Could not load item", message: problem.text, tone: .danger) {
           Button("Try again") { Task { await refresh() } }.buttonStyle(PhoneButtonStyle(.primary))
         }
-      } else if case .loading = board.state { LoadingCard("Loading item…") }
-      else { FactoryEmptyState(title: "Item not found", message: "This item is no longer on the board.", tone: .neutral) }
+      } else if case .loading = board.state {
+        LoadingCard("Loading item…")
+      } else {
+        FactoryEmptyState(title: "Item not found", message: "This item is no longer on the board.", tone: .neutral)
+      }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
     .refreshable { await refresh() }
@@ -57,7 +61,8 @@ struct ItemDetailScreen: View {
           FactoryCard(tone: tone, toneLabel: "", padding: FactorySpacing.lg) {
             FactoryStateChip(approval.critical.chipTitle ?? "Approval waiting", tone: tone, showsIndicator: false)
             OutsideTitleView(approval.outsideTitle, .bodyStrong)
-            Text("Asked at \(Clock.short(approval.askedAt)) · Tap to read before deciding").factoryFont(.detail).foregroundStyle(theme.link)
+            Text("Asked at \(Clock.short(approval.askedAt)) · Tap to read before deciding").factoryFont(.detail).foregroundStyle(
+              theme.link)
           }
         }.buttonStyle(.plain)
       }
@@ -89,11 +94,18 @@ struct ItemDetailScreen: View {
     FactoryCard {
       switch item.pullRequest {
       case .none: Text("No pull request yet.").factoryFont(.body).foregroundStyle(theme.textSecondary)
-      case .unknown: Text("The factory cannot tell whether a pull request was opened.").factoryFont(.body).foregroundStyle(theme.text(.attention))
+      case .unknown:
+        Text("The factory cannot tell whether a pull request was opened.").factoryFont(.body).foregroundStyle(
+          theme.text(.attention))
       case .known(let repo, let number, let url, let mergedAs):
         FactoryKeyValueRow("Pull request", value: "\(repo) #\(number)", monospacedValue: true)
-        if let mergedAs { FactoryKeyValueRow("Merged as", value: String(mergedAs.prefix(12)), tone: .success, monospacedValue: true) }
-        if let url { Link(destination: url) { Label("Open pull request #\(number)", systemImage: "arrow.up.right.square") }.buttonStyle(PhoneButtonStyle(.secondary)) }
+        if let mergedAs {
+          FactoryKeyValueRow("Merged as", value: String(mergedAs.prefix(12)), tone: .success, monospacedValue: true)
+        }
+        if let url {
+          Link(destination: url) { Label("Open pull request #\(number)", systemImage: "arrow.up.right.square") }.buttonStyle(
+            PhoneButtonStyle(.secondary))
+        }
       }
     }
 
@@ -141,16 +153,25 @@ struct ItemDetailScreen: View {
     SectionHeading(title: "Usage")
     if let usage {
       FactoryCard {
-        FactoryKeyValueRow("Agent time", value: usage.agentTime.map { Clock.span(minutes: Int($0.components.seconds / 60)) } ?? "None counted")
+        FactoryKeyValueRow(
+          "Agent time", value: usage.agentTime.map { Clock.span(minutes: Int($0.components.seconds / 60)) } ?? "None counted")
         FactoryKeyValueRow("Turns", value: usage.turns.formatted(), monospacedValue: true)
         if let tokens = usage.tokens {
           FactoryKeyValueRow("New input", value: tokens.newInput.map { $0.formatted() } ?? "Unknown", monospacedValue: true)
           FactoryKeyValueRow("Cached input", value: tokens.cachedInput.map { $0.formatted() } ?? "Unknown", monospacedValue: true)
           FactoryKeyValueRow("Output", value: tokens.output.formatted(), monospacedValue: true)
-        } else { FactoryKeyValueRow("Tokens", value: "None counted") }
-        Text(usage.turnsWithoutTokens > 0 ? "\(usage.turnsWithoutTokens == 1 ? "1 turn has" : "\(usage.turnsWithoutTokens.formatted()) turns have") no token count. Cost is not recorded." : "Cost is not recorded.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+        } else {
+          FactoryKeyValueRow("Tokens", value: "None counted")
+        }
+        Text(
+          usage.turnsWithoutTokens > 0
+            ? "\(usage.turnsWithoutTokens == 1 ? "1 turn has" : "\(usage.turnsWithoutTokens.formatted()) turns have") no token count. Cost is not recorded."
+            : "Cost is not recorded."
+        ).factoryFont(.caption).foregroundStyle(theme.textSecondary)
       }
-    } else { Text("Usage could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary) }
+    } else {
+      Text("Usage could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+    }
   }
 }
 
@@ -158,11 +179,12 @@ struct ReviewVerdictBadge: Equatable {
   let text: String, tone: FactoryTone, staleNote: String?
   static func make(verdict: Open<Review.Answer.Verdict>, detailState: ScreenState<ItemDetail>) -> ReviewVerdictBadge {
     let stale = detailState.staleNote
-    let (base, tone): (String, FactoryTone) = switch verdict {
-    case .known(.approve): ("No objection", stale == nil ? .success : .neutral)
-    case .known(.askOwner): ("It asks you to look at the change", .attention)
-    case .other: ("Unrecognized verdict", .attention)
-    }
+    let (base, tone): (String, FactoryTone) =
+      switch verdict {
+      case .known(.approve): ("No objection", stale == nil ? .success : .neutral)
+      case .known(.askOwner): ("It asks you to look at the change", .attention)
+      case .other: ("Unrecognized verdict", .attention)
+      }
     return ReviewVerdictBadge(text: stale == nil ? base : "Last known: \(base)", tone: tone, staleNote: stale)
   }
 }
@@ -194,9 +216,13 @@ struct ReviewSection: View {
             FactoryKeyValueRow("Commit", value: String(s.commit.prefix(12)), monospacedValue: true)
           }
         case .unanswered(let s):
-          FactoryBanner(tone: .attention, title: "No valid answer", message: "The review of commit \(s.commit.prefix(12)) ended without a usable answer.")
+          FactoryBanner(
+            tone: .attention, title: "No valid answer",
+            message: "The review of commit \(s.commit.prefix(12)) ended without a usable answer.")
         case .answered(let s, _) where !review.isAbout(decides):
-          FactoryBanner(tone: .attention, title: "Not about this change", message: "\(Review.isNotAboutText) It read commit \(s.commit.prefix(12)).")
+          FactoryBanner(
+            tone: .attention, title: "Not about this change",
+            message: "\(Review.isNotAboutText) It read commit \(s.commit.prefix(12)).")
         case .answered(let s, let answer):
           let badge = ReviewVerdictBadge.make(verdict: answer.verdict, detailState: detail.state)
           let cardTone: FactoryTone? = badge.tone == .attention ? .attention : nil
@@ -209,7 +235,9 @@ struct ReviewSection: View {
             if !answer.lookedAt.isEmpty { FactoryKeyValueRow("Looked at", value: answer.lookedAt.joined(separator: "; ")) }
           }
         }
-      } else { Text("Review could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary) }
+      } else {
+        Text("Review could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+      }
     }
   }
 }

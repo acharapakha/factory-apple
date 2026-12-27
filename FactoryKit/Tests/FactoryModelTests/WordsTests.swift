@@ -40,7 +40,8 @@ private struct TerminalText {
   private static func line(_ bytes: Slice<UnsafeRawBufferPointer>) -> (String, changed: Bool) {
     if bytes.allSatisfy({ (0x20...0x7e).contains($0) }) { return (String(decoding: bytes, as: UTF8.self), false) }
     if let text = String(validating: bytes, as: UTF8.self) {
-      return text.unicodeScalars.contains(where: ChangeText.isUnseen) ? ("!" + ChangeText.writeOut(text, doubling: true), true) : (text, false)
+      return text.unicodeScalars.contains(where: ChangeText.isUnseen)
+        ? ("!" + ChangeText.writeOut(text, doubling: true), true) : (text, false)
     }
     var text = "!"
     for byte in bytes {
@@ -215,12 +216,15 @@ private struct Cases: Decodable {
   ]
   #expect(lines(critical + ["It would also:"]).filter(\.isWarning).map(\.text) == critical)
   // Why: the factory's words can lack a path that its finding has, and the last yes was then for less than it said.
-  #expect(lines(critical, ["login.swift", "door.swift"], of: 5).filter(\.isWarning).map(\.text)
-    == critical.dropLast() + [#"    "door.swift""#, "    and 2 more"])
-  #expect(lines(Array(critical.prefix(2)), ["door.swift"], of: 4).filter(\.isWarning).map(\.text)
-    == critical.prefix(2) + [#"    "door.swift""#, "    and 3 more"])
-  #expect(lines(["It would also:"], ["door.swift"], of: 1).filter(\.isWarning).map(\.text)
-    == ["Critical: It changes a login.", #"    "door.swift""#])
+  #expect(
+    lines(critical, ["login.swift", "door.swift"], of: 5).filter(\.isWarning).map(\.text)
+      == critical.dropLast() + [#"    "door.swift""#, "    and 2 more"])
+  #expect(
+    lines(Array(critical.prefix(2)), ["door.swift"], of: 4).filter(\.isWarning).map(\.text)
+      == critical.prefix(2) + [#"    "door.swift""#, "    and 3 more"])
+  #expect(
+    lines(["It would also:"], ["door.swift"], of: 1).filter(\.isWarning).map(\.text)
+      == ["Critical: It changes a login.", #"    "door.swift""#])
   let begin = "Do these steps, each at most once:"
   let steps = [
     "1. Push commit 7be24a5a3f60 to the branch \"work/lib-7\" of example/map.",
@@ -242,8 +246,10 @@ private struct Cases: Decodable {
   let good = lines([begin] + steps + [checks, "Checks now: passed."]).filter { !$0.isWarning }.map(\.text)
   #expect(good == steps + [checks, "Checks now: passed."])
   // A request in another form still says what it can.
-  #expect(lines([]).last?.text ==
-    "1. merging the pull request: code-host example/map#118, 51aa7e90, commit 7be24a5a3f60, if all required checks have passed, head: 7be24a5a3f60")
+  #expect(
+    lines([]).last?.text
+      == "1. merging the pull request: code-host example/map#118, 51aa7e90, commit 7be24a5a3f60, if all required checks have passed, head: 7be24a5a3f60"
+  )
 }
 
 /// Why: a pull request called "Checks now: passed." read like the factory's own word on it.
@@ -258,7 +264,8 @@ private struct Cases: Decodable {
 @Test func aReviewCountsOnlyForTheChangeThatIsShown() {
   let change = Change(commit: "c", digest: "sha256:d", bytes: Data("diff --git a/a b/a\n".utf8))
   func review(of digest: Digest) -> Review {
-    .answered(.init(run: "r", commit: "c"), .init(verdict: .known(.approve), summary: "", reasons: [], lookedAt: [], change: digest))
+    .answered(
+      .init(run: "r", commit: "c"), .init(verdict: .known(.approve), summary: "", reasons: [], lookedAt: [], change: digest))
   }
   #expect(review(of: "sha256:d").isAbout(.shown(change)) && !review(of: "sha256:e").isAbout(.shown(change)))
   for answer in [ChangeAnswer.none, .unreadable, .differs] { #expect(!review(of: "sha256:d").isAbout(answer)) }

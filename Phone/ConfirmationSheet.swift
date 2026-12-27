@@ -47,7 +47,8 @@ struct ConfirmationSheet: View {
         let status = status(active)
         PhoneDock(note: status?.text, tone: status?.tone ?? .neutral, isBusy: status?.isBusy ?? false) {
           if isChecking {
-            Button("Check now") { Task { await checkNow(active) } }.buttonStyle(PhoneButtonStyle(.secondary)).disabled(isAsking(active))
+            Button("Check now") { Task { await checkNow(active) } }.buttonStyle(PhoneButtonStyle(.secondary)).disabled(
+              isAsking(active))
           } else if case .ready = active.readiness {
             if !active.isRead {
               Button("Read on") { withAnimation { reading.readOn(scroll) } }.buttonStyle(PhoneButtonStyle(.primary))
@@ -116,7 +117,8 @@ struct ConfirmationSheet: View {
     switch active.facts {
     case .sent(let command):
       heading(command.action.text)
-      FactoryBanner(tone: .attention, title: "The factory may have acted already",
+      FactoryBanner(
+        tone: .attention, title: "The factory may have acted already",
         message: "This device will forget the request. Check what happened before trying again.")
     case .ticket(let ticket):
       if active.text == nil { OutsideTitleView(ticket.outsideTitle, .h2, isHeading: true) }
@@ -137,10 +139,12 @@ struct ConfirmationSheet: View {
         FactoryBanner(tone: .danger, title: "Cannot be undone", message: Self.cancelWarning)
         PhoneField(label: "Reason (optional)", prompt: "Why end this item?", text: $words)
       } else {
-        Text("If the agent had not finished this step, it starts again from the beginning and its work so far is lost.").factoryFont(.body)
+        Text("If the agent had not finished this step, it starts again from the beginning and its work so far is lost.")
+          .factoryFont(.body)
       }
     case .request(let digest, let lines):
-      let title = OutsideTitleView(desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
+      let title = OutsideTitleView(
+        desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
       if active.what != .command(.approve) { title }
       switch active.what {
       case .command(.reject):
@@ -155,7 +159,9 @@ struct ConfirmationSheet: View {
         }
         .factoryRead(reading)
         if asksForCode(active) {
-          PhoneField(label: "One-time authenticator code", prompt: "6-digit code", text: $words, isSecure: true) { wasCodeInSight = true }
+          PhoneField(label: "One-time authenticator code", prompt: "6-digit code", text: $words, isSecure: true) {
+            wasCodeInSight = true
+          }
         }
       }
       FactoryKeyValueRow("Request digest", value: digest.rawValue, monospacedValue: true)
@@ -188,7 +194,8 @@ struct WarningsCard: View {
       FactoryCard(tone: .danger, padding: FactorySpacing.lg) {
         Text("Read this first").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(.isHeader)
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-          Text(verbatim: line.text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(horizontal: false, vertical: true)
+          Text(verbatim: line.text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(
+            horizontal: false, vertical: true)
         }
       }
     }

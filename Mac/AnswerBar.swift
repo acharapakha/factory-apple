@@ -191,7 +191,9 @@ struct AnswerBar: View {
       if confirming != nil && desk.core.confirmationStatus == .checking {
         Words(desk.whyChecking(), .detail, tone: .attention)
       }
-      if isUnread && !onlyReads && confirming?.readiness != .asking { Words(FactoryModel.Confirmation.unreadText, .detail, tone: .attention) }
+      if isUnread && !onlyReads && confirming?.readiness != .asking {
+        Words(FactoryModel.Confirmation.unreadText, .detail, tone: .attention)
+      }
       if approves && !onlyReads && desk.hasUnreadChange(place) {
         Words("You have not opened the change yet.", .detail, tone: .attention)
       }

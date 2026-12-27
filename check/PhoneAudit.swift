@@ -1,6 +1,8 @@
 import XCTest
 
-enum PhoneFaultKind: String { case missing, unnamed, saidTwice, smallTarget, lowContrast, outsideWindow, shortenedText, auditIssue, nothingChecked }
+enum PhoneFaultKind: String {
+  case missing, unnamed, saidTwice, smallTarget, lowContrast, outsideWindow, shortenedText, auditIssue, nothingChecked
+}
 struct PhoneFinding: Equatable, CustomStringConvertible {
   let kind: PhoneFaultKind; let element, detail: String
   var description: String { "[\(kind.rawValue)] \(element): \(detail)" }
@@ -18,20 +20,25 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
   /// Of what is only one word or one mark, or stands on the system's glass, which has edges of its own, all counts at once.
   private static func faintestContrast(of image: CGImage?, pointsPerPixel: CGFloat, isOneWord: Bool = false) throws -> Double {
     let image = try XCTUnwrap(image), (width, height) = (image.width, image.height)
-    let context = try XCTUnwrap(CGContext(
-      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-      space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let context = try XCTUnwrap(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+        space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     let pixels = UnsafeRawBufferPointer(start: try XCTUnwrap(context.data), count: width * height * 4).bindMemory(to: UInt32.self)
     func light(_ pixel: UInt32) -> Double {
-      func linear(_ shift: UInt32) -> Double { let c = Double(pixel >> shift & 0xFF) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+      func linear(_ shift: UInt32) -> Double {
+        let c = Double(pixel >> shift & 0xFF) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+      }
       return 0.2126 * linear(0) + 0.7152 * linear(8) + 0.0722 * linear(16)
     }
     /// What stands out most from the color that there is most of.
     func contrast(_ part: some Sequence<UInt32>) throws -> (ratio: Double, of: [UInt32: Double]) {
       let counts = part.reduce(into: [UInt32: Int]()) { $0[$1, default: 0] += 1 }
       let ground = light(try XCTUnwrap(counts.max { $0.value < $1.value }).key)
-      let of = counts.keys.reduce(into: [UInt32: Double]()) { let l = light($1); $0[$1] = (max(l, ground) + 0.05) / (min(l, ground) + 0.05) }
+      let of = counts.keys.reduce(into: [UInt32: Double]()) {
+        let l = light($1); $0[$1] = (max(l, ground) + 0.05) / (min(l, ground) + 0.05)
+      }
       return (of.values.max() ?? 1, of)
     }
     let whole = try contrast(pixels)
@@ -42,7 +49,11 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
     func parts(_ count: Int, gap: Int, isBlank: (Int) -> Bool) -> [Range<Int>] {
       var parts: [Range<Int>] = []
       for at in 0..<count where !isBlank(at) {
-        if let last = parts.last, at - last.upperBound < gap { parts[parts.count - 1] = last.lowerBound..<at + 1 } else { parts.append(at..<at + 1) }
+        if let last = parts.last, at - last.upperBound < gap {
+          parts[parts.count - 1] = last.lowerBound..<at + 1
+        } else {
+          parts.append(at..<at + 1)
+        }
       }
       return parts.filter { $0.count >= least }
     }
@@ -50,11 +61,15 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
       try parts(width, gap: least) { x in !line.contains { isInk[$0 * width + x] } }.map { word in
         let rows = line.filter { y in word.contains { isInk[y * width + $0] } }, (top, bottom) = (rows.first ?? 0, rows.last ?? 0)
         // With what is around it: an "l" alone fills its place.
-        let place = (y: max(0, top - 2)...min(height - 1, bottom + 2), x: max(0, word.lowerBound - 2)..<min(width, word.upperBound + 2))
-        return (isWhole: top > 0 && bottom < height - 1 && word.lowerBound > 0 && word.upperBound < width,
+        let place = (
+          y: max(0, top - 2)...min(height - 1, bottom + 2), x: max(0, word.lowerBound - 2)..<min(width, word.upperBound + 2)
+        )
+        return (
+          isWhole: top > 0 && bottom < height - 1 && word.lowerBound > 0 && word.upperBound < width,
           isNarrow: word.count <= rows.count + least / 2,
           // Against its own ground, for it can stand on a button inside of the element.
-          contrast: try contrast(place.y.lazy.flatMap { y in place.x.lazy.map { pixels[y * width + $0] } }).ratio)
+          contrast: try contrast(place.y.lazy.flatMap { y in place.x.lazy.map { pixels[y * width + $0] } }).ratio
+        )
       }
     }
     // What goes over the edge is mostly the corner of a chip.
@@ -83,23 +98,27 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
     let texts = texts(in: root), shown = root.frame
     // The app's own bar at the bottom is no element. What stands in it and doesn't scroll shows where it begins:
     // at most its padding of 16 pt higher.
-    let dock = (texts.filter { !$0.scrolls && $0.node.frame.midY > root.frame.midY }.map(\.node.frame.minY).min() ?? .infinity) - 16
+    let dock =
+      (texts.filter { !$0.scrolls && $0.node.frame.midY > root.frame.midY }.map(\.node.frame.minY).min() ?? .infinity) - 16
     /// The own words of a bar, which don't scroll, are judged in the picture below.
     func isCovered(_ element: XCUIElement) -> Bool {
       let frame = element.frame, isText = element.elementType == .staticText
-      return frame.maxY > dock && (isText || frame.minY < dock) || covered.contains { $0.intersects(frame) && (isText || !$0.contains(frame)) }
+      return frame.maxY > dock && (isText || frame.minY < dock)
+        || covered.contains { $0.intersects(frame) && (isText || !$0.contains(frame)) }
     }
     var pale: [(XCUIElement, PhoneFinding)] = []
     for pass in [.contrast, types] {
       try app.performAccessibilityAudit(for: pass) { issue in
-        let el = issue.element.map { !$0.identifier.isEmpty ? $0.identifier : (!$0.label.isEmpty ? $0.label : "unknown") } ?? "unknown"
-        let kind: PhoneFaultKind = switch issue.auditType {
-        case .contrast: .lowContrast
-        case .hitRegion: .smallTarget
-        case .sufficientElementDescription: .unnamed
-        case .textClipped: .shortenedText
-        default: .auditIssue
-        }
+        let el =
+          issue.element.map { !$0.identifier.isEmpty ? $0.identifier : (!$0.label.isEmpty ? $0.label : "unknown") } ?? "unknown"
+        let kind: PhoneFaultKind =
+          switch issue.auditType {
+          case .contrast: .lowContrast
+          case .hitRegion: .smallTarget
+          case .sufficientElementDescription: .unnamed
+          case .textClipped: .shortenedText
+          default: .auditIssue
+          }
         let finding = PhoneFinding(kind: kind, element: el, detail: issue.compactDescription)
         // The words in a system bar don't grow: a long press shows them large.
         if issue.auditType == .dynamicType, let element = issue.element, isInBar(element.frame) { return true }
@@ -112,15 +131,21 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
         // system's bars. For a text and in a bar the picture decides.
         guard element.exists, element.isEnabled, element.isHittable, !isCovered(element) else { continue }
         let isGlass = isInBar(element.frame)
-        if isGlass || element.elementType == .staticText, try faintestContrast(in: element, isOneWord: isGlass) >= 4.5 { continue }
+        if isGlass || element.elementType == .staticText, try faintestContrast(in: element, isOneWord: isGlass) >= 4.5 {
+          continue
+        }
         findings.append(finding)
       }
       pale = []
     }
     var missing = (texts: required, controls: controls)
     let checked = checkSnapshot(root: root, window: root.frame, missing: &missing, findings: &findings)
-    for text in missing.texts.sorted() { findings.append(PhoneFinding(kind: .missing, element: text, detail: "Not on the screen")) }
-    for text in missing.controls.sorted() { findings.append(PhoneFinding(kind: .missing, element: text, detail: "No such control")) }
+    for text in missing.texts.sorted() {
+      findings.append(PhoneFinding(kind: .missing, element: text, detail: "Not on the screen"))
+    }
+    for text in missing.controls.sorted() {
+      findings.append(PhoneFinding(kind: .missing, element: text, detail: "No such control"))
+    }
     // The system's audit passes over text in the color of its background, so look at the picture, too.
     for (text, scrolls, isOff) in texts where !isOff && shown.contains(text.frame) {
       if scrolls && (text.frame.maxY > dock || covered.contains { $0.intersects(text.frame) }) { continue }
@@ -129,10 +154,13 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
       if isGlass && text.elementType == .button { continue }
       // Without the edge of a button, which is no word.
       let words = text.elementType == .button ? text.frame.insetBy(dx: 4, dy: 4) : text.frame
-      let ratio = try faintestContrast(of: picture.cropping(to: words.applying(CGAffineTransform(scaleX: scale, y: scale))), pointsPerPixel: 1 / scale, isOneWord: isGlass || isMark)
+      let ratio = try faintestContrast(
+        of: picture.cropping(to: words.applying(CGAffineTransform(scaleX: scale, y: scale))), pointsPerPixel: 1 / scale,
+        isOneWord: isGlass || isMark)
       // To tell the shape of a mark apart 3:1 is enough.
       if ratio < (isMark ? 3 : 4.5) {
-        findings.append(PhoneFinding(kind: .lowContrast, element: text.label, detail: String(format: "%.2f:1 in the picture", ratio)))
+        findings.append(
+          PhoneFinding(kind: .lowContrast, element: text.label, detail: String(format: "%.2f:1 in the picture", ratio)))
       }
     }
     if checked == 0 { findings.append(PhoneFinding(kind: .nothingChecked, element: "window", detail: "Zero elements inspected")) }
@@ -156,13 +184,15 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
   private static func texts(
     in node: XCUIElementSnapshot, scrolls: Bool = false, isOff: Bool = false
   ) -> [(node: XCUIElementSnapshot, scrolls: Bool, isOff: Bool)] {
-    let isText = [.staticText, .button].contains(node.elementType) && node.frame.width > 1 && !node.label.allSatisfy(\.isWhitespace)
+    let isText =
+      [.staticText, .button].contains(node.elementType) && node.frame.width > 1 && !node.label.allSatisfy(\.isWhitespace)
     let scrolls = scrolls || scrolling.contains(node.elementType), isOff = isOff || !node.isEnabled
     return (isText ? [(node, scrolls, isOff)] : []) + node.children.flatMap { texts(in: $0, scrolls: scrolls, isOff: isOff) }
   }
 
   private static func checkSnapshot(
-    root: XCUIElementSnapshot, window: CGRect, missing: inout (texts: Set<String>, controls: Set<String>), findings: inout [PhoneFinding]
+    root: XCUIElementSnapshot, window: CGRect, missing: inout (texts: Set<String>, controls: Set<String>),
+    findings: inout [PhoneFinding]
   ) -> Int {
     let interactive: Set<XCUIElement.ElementType> = [
       .button, .textField, .secureTextField, .textView, .switch, .checkBox,
@@ -172,18 +202,21 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
     func walk(_ node: XCUIElementSnapshot, scrollFrame: CGRect?, isInBar: Bool) {
       let isCtrl = interactive.contains(node.elementType)
       func isShown(_ text: String) -> Bool {
-        !text.isEmpty && [node.identifier, node.label, node.value as? String ?? ""].contains {
-          text.hasSuffix("*") ? $0.hasPrefix(text.dropLast()) : $0 == text
-        }
+        !text.isEmpty
+          && [node.identifier, node.label, node.value as? String ?? ""].contains {
+            text.hasSuffix("*") ? $0.hasPrefix(text.dropLast()) : $0 == text
+          }
       }
       missing.texts = missing.texts.filter { !isShown($0) }
       if isCtrl { missing.controls = missing.controls.filter { !isShown($0) } }
       let isText = node.elementType == .staticText && !node.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       if isCtrl || isText {
         checked += 1
-        let tag = !node.identifier.isEmpty ? node.identifier : (!node.label.isEmpty ? node.label : "type-\(node.elementType.rawValue)")
+        let tag =
+          !node.identifier.isEmpty ? node.identifier : (!node.label.isEmpty ? node.label : "type-\(node.elementType.rawValue)")
         if isCtrl && node.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (node.placeholderValue?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
+          && (node.placeholderValue?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        {
           findings.append(PhoneFinding(kind: .unnamed, element: tag, detail: noName))
         }
         if let prompt = node.placeholderValue, !node.label.isEmpty, prompt.contains(node.label) {
@@ -196,10 +229,13 @@ struct PhoneFinding: Equatable, CustomStringConvertible {
           // A button in a navigation bar gives the size of its words, but the bar takes touches 4 pt around them, too. That
           // was tried on the app: above, below and beside them. The system's own audit still judges its hit region.
           if isCtrl && !isInBar && (f.width + 0.5 < 44 || f.height + 0.5 < 44) {
-            findings.append(PhoneFinding(kind: .smallTarget, element: tag, detail: String(format: "%.1fx%.1f pt < 44 pt", f.width, f.height)))
+            findings.append(
+              PhoneFinding(kind: .smallTarget, element: tag, detail: String(format: "%.1fx%.1f pt < 44 pt", f.width, f.height)))
           }
           if let sf = scrollFrame {
-            if f.minX < max(sf.minX, window.minX) - 1 || f.maxX > min(sf.maxX, window.maxX) + 1 { findings.append(PhoneFinding(kind: .outsideWindow, element: tag, detail: "Overflows scroll horizontally")) }
+            if f.minX < max(sf.minX, window.minX) - 1 || f.maxX > min(sf.maxX, window.maxX) + 1 {
+              findings.append(PhoneFinding(kind: .outsideWindow, element: tag, detail: "Overflows scroll horizontally"))
+            }
           } else if !window.insetBy(dx: -1, dy: -1).contains(f) {
             findings.append(PhoneFinding(kind: .outsideWindow, element: tag, detail: "Outside window bounds"))
           }

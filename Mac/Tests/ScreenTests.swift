@@ -244,7 +244,8 @@
       }
       func queueRow(_ words: Int) -> some View {
         QueueRow(
-          tone: .info, title: .init(Array(repeating: "library", count: words).joined(separator: " "), from: .ticket), state: "", detail: nil)
+          tone: .info, title: .init(Array(repeating: "library", count: words).joined(separator: " "), from: .ticket), state: "",
+          detail: nil)
       }
       #expect(height(queueRow(40)) > height(queueRow(20)))
     }
@@ -740,7 +741,8 @@
 
     @Test func theCodeIsNotShownAndItsFieldIsOnceAllWasRead() async throws {
       let cases: [(DynamicTypeSize, CGSize, opensQueue: Bool)] = [
-        (.large, CGSize(width: 1_180, height: 900), false), (.xxxLarge, Self.smallest, true), (Self.largest, Self.smallest, false),
+        (.large, CGSize(width: 1_180, height: 900), false), (.xxxLarge, Self.smallest, true),
+        (Self.largest, Self.smallest, false),
         (Self.largest, Self.smallest, true),
       ]
       for (text, size, opensQueue) in cases {
