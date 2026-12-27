@@ -632,7 +632,8 @@ private final class Gate: Sendable {
 
 /// Why: the login was gone, but its page stayed, and the app said that the sign-out was done.
 @MainActor @Test(.timeLimit(.minutes(1))) func aCheckDuringTheSignOutDoesNotKeepThePage() async throws {
-  let server = try await Gate().serve()
+  let gate = Gate()
+  let server = try await gate.serve()
   let device = try Device()
   defer { device.clear() }
   let session = await device.start()
@@ -643,7 +644,14 @@ private final class Gate: Sendable {
     Issue.record("\(session.state)")
     return
   }
+  gate.set { $0.holds = "/commands/" }
+  let before = server.questions.count
+  let asking = Task { await session.ask() }
+  await until { server.questions.count > before }
   let isOut = await device.signOut(session) {
+    // The answer to an earlier check comes now, and there is a new one.
+    gate.set { ($0.disposition, $0.holds) = ("applied", nil) }
+    await asking.value
     await session.ask()
     if case .unsettled(_, .notKnown) = session.state {} else { Issue.record("\(session.state)") }
   }
@@ -721,11 +729,11 @@ private final class Gate: Sendable {
   let before = server.questions.count
   await until { server.questions.count > before }
   let isOutToo = await device.signOut(session) {
-    gate.set { ($0.projects, $0.holds) = (["proj-1", "proj-2"], nil) }
+    let asked = server.questions.count
+    gate.set { ($0.projects, $0.holds) = (["proj-1"], nil) }
+    // Long enough for the rest of that round, and for several more.
     try? await Task.sleep(for: .milliseconds(100))
     if case .waiting = session.state {} else { Issue.record("\(session.state)") }
-    let asked = server.questions.count
-    try? await Task.sleep(for: .milliseconds(100))
     #expect(server.questions.count == asked)
   }
   #expect(isOutToo)

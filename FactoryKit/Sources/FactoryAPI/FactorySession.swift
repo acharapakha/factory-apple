@@ -251,6 +251,8 @@ public final class FactorySession {
     }
     guard turn == mine else { return }
     guard let login, let new = connect(address, login) else { return state = .signedOut(nil) }
+    // From here on a sign-out can stop it.
+    connection = new
     do throws(SourceProblem) {
       let found = try await HTTPSource.discover(new.transport)
       if turn == mine { await enter(found, new) }
