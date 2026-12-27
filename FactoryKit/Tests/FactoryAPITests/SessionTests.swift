@@ -19,6 +19,8 @@ private final class MemoryLogins: LoginStore {
   let keepsForever = Mutex(false)
   /// Runs while a login is being removed.
   let removing = Mutex<(@Sendable () -> Void)?>(nil)
+  /// Runs while a login is being written.
+  let keeping = Mutex<(@Sendable () -> Void)?>(nil)
   let kept = Mutex<[URL: String]>([:])
   let refuses: Bool
   init(refuses: Bool = false) { self.refuses = refuses }
@@ -28,6 +30,7 @@ private final class MemoryLogins: LoginStore {
   }
   func keep(_ token: String, for factory: URL) throws {
     #expect(!Thread.isMainThread)
+    keeping.withLock { $0 }?()
     if refuses { throw Full() }
     kept.withLock { $0[factory] = token }
   }
@@ -767,6 +770,58 @@ private final class Gate: Sendable {
   #expect(await next.signOut())
   #expect(device.notes.isEmpty)
   if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+}
+
+/// Why: an app that ended while the login was being removed knew nothing of the sign-out at its next start.
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignOutThatWasCutOffIsFinishedLater() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  let folder = try #require(device.notes.first).deletingLastPathComponent().path()
+  try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+  var next = session
+  _ = await device.signOut(session) {
+    next = await device.start()
+    if case .waiting = next.state {} else { Issue.record("\(next.state)") }
+  }
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+  // The app ended before the login was gone.
+  device.logins.kept.withLock { $0[server.address] = "made-up-1" }
+  #expect(await next.signOut())
+  #expect(device.notes.isEmpty && device.logins.kept.withLock { $0.isEmpty })
+}
+
+/// Why: a login that was still being written came after the sign-out and stayed.
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignOutWaitsForALoginThatIsBeingKept() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  let isKeeping = Mutex(false)
+  let goOn = DispatchSemaphore(value: 0)
+  device.logins.keeping.withLock {
+    $0 = {
+      isKeeping.withLock { $0 = true }
+      goOn.wait()
+    }
+  }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  await until { isKeeping.withLock { $0 } }
+  var isOver = false
+  let leaving = Task {
+    defer { isOver = true }
+    return await session.signOut()
+  }
+  // One that doesn't wait is through long before this ends.
+  for _ in 0..<50 where !isOver { try? await Task.sleep(for: .milliseconds(5)) }
+  goOn.signal()
+  await entering.value
+  #expect(await leaving.value)
+  #expect(device.logins.kept.withLock { $0.isEmpty } && session.address.isEmpty)
+  if case .signedOut(nil) = session.state {} else { Issue.record("\(session.state)") }
 }
 
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.

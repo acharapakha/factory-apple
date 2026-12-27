@@ -65,9 +65,12 @@ public final class FactorySession {
   @ObservationIgnored private var isStepping = false
   /// The sign-out that is under way. Until it has ended nothing begins with the login that goes, and nobody signs in.
   @ObservationIgnored private var signingOut: Task<Bool, Never>?
+  /// Writes a new login. A sign-out waits for it, for it can remove only what is there.
+  @ObservationIgnored private var keeping: Task<Void, Never>?
   /// Each step ends the ones before it, so that a late answer changes nothing.
   @ObservationIgnored private var turn = 0
-  /// `leftKey` is there while a login is gone and its notes are not. It says whose notes they are, also after a new start.
+  /// `leftKey` is there from the begin of a removal until login and notes are gone. It says whose notes they are, also
+  /// after a new start.
   private static let (addressKey, projectKey, leftKey) = ("factoryAddress", "factoryProject", "factoryNotesLeft")
 
   /// `service` names the app in the Keychain.
@@ -116,13 +119,17 @@ public final class FactorySession {
     do throws(SourceProblem) {
       let found = try await HTTPSource.discover(new.transport)
       guard turn == mine else { return }
-      let isKept = await Self.keep(login, for: address, logins)
+      let keeping = Task {
+        let isKept = await Self.keep(login, for: address, logins)
+        (keepsLogin, held) = (isKept, isKept ? nil : (login, address))
+        settings.set(address.absoluteString, forKey: Self.addressKey)
+        settings.removeObject(forKey: Self.projectKey)
+        settings.removeObject(forKey: Self.leftKey)
+        passedUnclear = false
+      }
+      self.keeping = keeping
+      await keeping.value
       guard turn == mine else { return }
-      (keepsLogin, held) = (isKept, isKept ? nil : (login, address))
-      settings.set(address.absoluteString, forKey: Self.addressKey)
-      settings.removeObject(forKey: Self.projectKey)
-      settings.removeObject(forKey: Self.leftKey)
-      passedUnclear = false
       await enter(found, new)
     } catch {
       if turn == mine { state = .signedOut(.source(error)) }
@@ -191,15 +198,20 @@ public final class FactorySession {
     return await removal.value
   }
   private func remove() async -> Bool {
+    await keeping?.value
     var left = settings.string(forKey: Self.leftKey)
     do {
-      if left == nil, let address = Self.address(address) {
+      if let address = Self.address(address) {
         let known = connection?.login.text ?? (held?.address == address ? held?.login : nil)
-        left = try await Self.forget(known, at: address, logins)
-        settings.set(left, forKey: Self.leftKey)
+        let mark = if let left { left } else { try await Self.mark(known, at: address, logins) }
+        // It is written first, so that the next start can finish what the end of the app cuts off.
+        settings.set(mark, forKey: Self.leftKey)
+        try await Self.forget(address, logins)
+        left = mark
+        if let mark { try await Self.clean(mark, folder, source?.saved) }
       }
-      if let left { try await Self.clean(left, folder, source?.saved) }
     } catch {
+      if left == nil { settings.removeObject(forKey: Self.leftKey) }
       // Without its login no page can go on, and what was being entered is entered anew.
       let isEntering = if case .entering = state { true } else { false }
       if left != nil || isEntering { leave(.waiting(.loginUnavailable)) } else { connection?.login.use(.free) }
@@ -210,12 +222,11 @@ public final class FactorySession {
     leave(.signedOut(nil))
     return true
   }
-  /// The Keychain and the files can keep it waiting, so the screens don't. It returns the mark of the notes to remove.
-  @concurrent private static func forget(_ known: String?, at address: URL, _ logins: any LoginStore) async throws -> String? {
-    let login = try known ?? logins.token(for: address)
-    try logins.forget(address)
-    return login.map { SavedCommands.mark(of: $0, at: address) }
+  /// The Keychain and the files can keep it waiting, so the screens don't.
+  @concurrent private static func mark(_ known: String?, at address: URL, _ logins: any LoginStore) async throws -> String? {
+    try (known ?? logins.token(for: address)).map { SavedCommands.mark(of: $0, at: address) }
   }
+  @concurrent private static func forget(_ address: URL, _ logins: any LoginStore) async throws { try logins.forget(address) }
   @concurrent private static func clean(_ mark: String, _ folder: URL, _ saved: SavedCommands?) async throws {
     func clean() throws { try SavedCommands.removeAll(of: mark, in: folder) }
     if let saved { try saved.close(clean) } else { try clean() }
