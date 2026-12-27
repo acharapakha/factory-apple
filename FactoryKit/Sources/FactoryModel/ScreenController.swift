@@ -75,8 +75,8 @@ public final class ScreenController<Value: Sendable> {
     answer = .loading
   }
 
-  /// Asks now and at each sign of the source, until the view is gone.
-  public func run() async {
+  /// Asks now and at each sign of the source, until the view is gone. `then` follows each question.
+  public func run(then: () async -> Void = {}) async {
     let aging = Task { [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(5))
@@ -86,7 +86,11 @@ public final class ScreenController<Value: Sendable> {
     defer { aging.cancel() }
     look()
     await refresh()
-    for await _ in changes() { await refresh() }
+    await then()
+    for await _ in changes() {
+      await refresh()
+      await then()
+    }
   }
 
   /// Asks now. Whoever asks while a question is open waits for the same answer.

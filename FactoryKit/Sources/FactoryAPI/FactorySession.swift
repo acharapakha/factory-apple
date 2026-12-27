@@ -196,11 +196,14 @@ public final class FactorySession {
     guard let project = found.projects.first(where: { $0.id == id }) else { throw .gone }
     turn += 1
     signInID = UUID()
-    // A late answer writes nothing any more. Its note is there, and the next time in this project asks for the receipt.
-    source?.saved?.close()
+    let (entered, saved) = (turn, source?.saved)
     (source, desk, ends, stuck, stuckEnd, passedUnclear) = (nil, nil, [], nil, nil, false)
     state = .entering
     settings.set(id, forKey: Self.projectKey)
+    // A late answer writes nothing any more. Its note is there, and the next time in this project asks for the receipt.
+    // This waits for a note that is just being written, and a sign-out waits for this.
+    await inOrder { try? await self.aside { saved?.close() } }
+    guard turn == entered else { return }
     await enter([project], connection)
   }
 
@@ -423,9 +426,10 @@ public final class FactorySession {
     }
     let source = HTTPSource(
       new.transport, project, login: new.login.text, commandsIn: folder, askEvery: every
-    ) { [weak self, login = new.login] command in
+    ) { [weak self, signIn = signInID] command in
       Task { @MainActor in
-        guard let self, self.connection?.login === login, self.source?.project == project.id else { return }
+        // The same project can have been opened anew since.
+        guard let self, self.signInID == signIn else { return }
         self.stuck = command
       }
     }

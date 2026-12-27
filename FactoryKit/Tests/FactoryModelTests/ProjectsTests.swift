@@ -80,6 +80,184 @@ private struct Cases: Decodable {
   for each in cases.looks { #expect(ProjectRow(id: "a", name: "a", state: Open(each.state)).look == each.text) }
 }
 
+/// Why: states and reasons are separate words of the factory. A new one of either kind can sound like one of the other.
+@Test func aNewWordIsNotTakenForAnotherKindOfWord() {
+  func text(_ state: String, _ code: String? = nil) -> String {
+    ProjectRow(id: "a", name: "a", state: Open(state), problem: code.map { .init(code: $0, step: "checking") }).text()
+  }
+  for code in ["ready", "unknown_state", "team_in_use.subject"] { #expect(text("refused", code) == text("refused", "new")) }
+  for state in ["team_in_use", "checking.change"] { #expect(text(state) == text("new")) }
+}
+
+/// A factory whose answers the test gives. It keeps what it is sent.
+private actor Script: ProjectsSource {
+  nonisolated let isOffered = true
+  /// Nil for an answer that is lost.
+  private var answers: [ProjectAnswer?]
+  private let arrives: Bool
+  private(set) var sent: [ProjectRequest] = []
+  private(set) var lists = 0
+  private(set) var receipts = 0
+  var list = ProjectList(rows: [])
+  private var isHeld = false
+
+  init(_ answers: [ProjectAnswer?] = [], arrives: Bool = false) { (self.answers, self.arrives) = (answers, arrives) }
+  func show(_ rows: [ProjectRow], closed: String? = nil) { list = ProjectList(rows: rows, closed: closed) }
+  func hold(_ isHeld: Bool) { self.isHeld = isHeld }
+
+  func projects() async throws(SourceProblem) -> ProjectList {
+    lists += 1
+    // What the factory knew when it was asked.
+    let now = list
+    while isHeld { try? await Task.sleep(for: .milliseconds(1)) }
+    return now
+  }
+  func add(_ request: ProjectRequest) async throws(AnswerLost) -> ProjectAnswer {
+    sent.append(request)
+    if arrives { show([Self.row(request, .checking)]) }
+    isHeld = false
+    guard let answer = answers.isEmpty ? nil : answers.removeFirst() else { throw AnswerLost() }
+    return answer
+  }
+  func control(_: ProjectControl) async throws(AnswerLost) -> ProjectAnswer { throw AnswerLost() }
+  func outcome(of _: ProjectControl) async throws(SourceProblem) -> ProjectAnswer? {
+    receipts += 1
+    return nil
+  }
+  nonisolated func changes() -> AsyncStream<Void> {
+    AsyncStream { try? await Task.sleep(for: .milliseconds(1)) }
+  }
+  static func row(_ request: ProjectRequest, _ state: ProjectRow.State) -> ProjectRow {
+    ProjectRow(
+      id: request.id.uuidString, name: "docs", request: request.id, repository: request.repository, team: request.team,
+      state: .known(state), problem: state == .refused ? .init(code: "team_in_use", step: "checking") : nil)
+  }
+}
+@MainActor private func scripted(_ script: Script) async -> ProjectsController {
+  let page = ProjectsController(script)
+  await page.list.refresh()
+  page.form = docs
+  return page
+}
+@MainActor private func until(_ isSo: @MainActor () async -> Bool) async {
+  for _ in 0..<2000 {
+    if await isSo() { return }
+    try? await Task.sleep(for: .milliseconds(1))
+  }
+  Issue.record("It never came")
+}
+private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
+
+/// Why: the factory knows a request by its ID. The same one under a second ID could become a second project.
+@MainActor @Test func theSameRequestKeepsItsIDUntilTheFactoryHasIt() async throws {
+  let script = Script([nil, nil, nil, .done, .done])
+  let page = await scripted(script)
+  await page.add()
+  let first = try #require(await script.sent.first)
+  page.form.repository += " "
+  #expect(page.addition == .unknown(first, nil) && !page.canAdd)
+  await page.addAgain()
+  // Also when the owner had left it at that and writes the same once more, after another one.
+  page.closeAddition()
+  page.form.team = "WEB"
+  await page.add()
+  page.closeAddition()
+  page.form = docs
+  await page.add()
+  let sent = await script.sent
+  #expect(sent.count == 4 && [sent[1], sent[3]] == [first, first] && sent[2].id != first.id)
+  #expect(page.addition == .taken(first) && page.form == ProjectForm())
+  // The factory has it, so the same words are a new request.
+  page.form = docs
+  #expect(!page.canAdd)
+  await page.add()
+  #expect(await script.sent.count == 4)
+  page.closeAddition()
+  await page.add()
+  #expect(await script.sent.last?.id != first.id)
+}
+
+/// Why: a repeat that didn't get through says nothing about the request that may have.
+@MainActor @Test func aFailedRepeatLeavesTheOutcomeUnknownUntilTheListSaysIt() async throws {
+  let (offline, slow) = (ProjectRefusal.notSent(.offline), ProjectRefusal.refused(code: "scan_timeout"))
+  let script = Script([nil, .refused(offline), .refused(slow)])
+  let page = await scripted(script)
+  await page.add()
+  let request = try #require(await script.sent.first)
+  for why in [offline, slow] {
+    await page.addAgain()
+    #expect(page.addition == .unknown(request, why))
+  }
+  await script.show([Script.row(request, .refused)])
+  let running = Task { await page.run() }
+  await until { page.addition == .taken(request) }
+  running.cancel()
+  // That the factory has it is no success. Its row says what came of it.
+  #expect(page.added?.problem?.code == "team_in_use")
+
+  let judged = Script([nil, .refused(.refused(code: "invalid_request"))])
+  let other = await scripted(judged)
+  await other.add()
+  await other.addAgain()
+  if case .refused = other.addition {} else { Issue.record("\(other.addition)") }
+}
+
+@MainActor @Test func aRepeatWaitsForAFactoryThatTakesRequests() async throws {
+  let script = Script()
+  let page = await scripted(script)
+  await page.add()
+  await script.show([], closed: "maintenance")
+  await page.list.refresh()
+  await page.addAgain()
+  #expect(await script.sent.count == 1)
+}
+
+/// Why: after a new start nobody has said that it should be sent again.
+@MainActor @Test func aNewStartSendsNothing() async throws {
+  let script = Script()
+  await scripted(script).add()
+  let next = ProjectsController(script)
+  let running = Task { await next.run() }
+  let before = await script.lists
+  await until { await script.lists > before + 3 }
+  running.cancel()
+  #expect(await script.sent.count == 1 && next.addition == .none)
+}
+
+/// Why: a list that was asked for before the request was sent can't have it, and would call it unknown.
+@MainActor @Test func aLostAnswerIsLookedUpInAListAskedForAfterwards() async throws {
+  let script = Script(arrives: true)
+  let page = await scripted(script)
+  await script.hold(true)
+  let asking = Task { await page.list.refresh() }
+  await until { await script.lists == 2 }
+  await page.add()
+  await asking.value
+  if case .taken = page.addition {} else { Issue.record("\(page.addition)") }
+  #expect(await script.lists == 3)
+}
+
+/// Why: a page that is closed while the factory is slow must not go on asking.
+@MainActor @Test func aClosedPageAsksForNoReceipt() async throws {
+  let script = Script()
+  let seen = ProjectRow(id: "a", name: "docs", project: "a", revision: "1", state: .known(.ready))
+  await script.show([seen])
+  let page = await scripted(script)
+  page.ask(.stop, seen)
+  await page.confirm()
+  let running = Task { await page.run() }
+  await until { await script.receipts > 2 }
+  await script.hold(true)
+  let before = await script.lists
+  try await Task.sleep(for: .milliseconds(20))
+  #expect(await script.lists <= before + 1)
+  let asked = await script.receipts
+  running.cancel()
+  await script.hold(false)
+  await running.value
+  #expect(await script.receipts == asked)
+}
+
 #if DEBUG
   import FactoryStandIn
   @MainActor private func page(_ scenario: ProjectsScenario) async -> ProjectsController {
@@ -92,27 +270,6 @@ private struct Cases: Decodable {
   }
   private let newsletter = ProjectForm(repository: "acme/journal", team: "NEWS")
 
-  /// Why: after a lost answer only the list knows whether the factory has the request. A second one would be another project.
-  @MainActor @Test func aLostAnswerToAnAdditionIsLookedUpAndNeverSentAgainByItself() async throws {
-    let arrived = await page(.addAnswerLost)
-    arrived.form = newsletter
-    await arrived.add()
-    guard case .taken = arrived.addition else {
-      Issue.record("\(arrived.addition)")
-      return
-    }
-
-    let lost = await page(.addLost)
-    lost.form = newsletter
-    await lost.add()
-    guard case .unknown(let request) = lost.addition else {
-      Issue.record("\(lost.addition)")
-      return
-    }
-    await lost.addAgain()
-    #expect(lost.addition == .unknown(request))
-  }
-
   @MainActor @Test func anAdditionGoesItsWayInTheList() async throws {
     let page = await page(.nothing)
     #expect(!page.canAdd)
@@ -122,8 +279,6 @@ private struct Cases: Decodable {
       Issue.record("\(page.addition)")
       return
     }
-    page.closeForm()
-    #expect(page.form == ProjectForm())
     for _ in 0..<2000 where try await row("journal", page).state != .known(.ready) { await page.list.refresh() }
     let made = try await row("journal", page)
     #expect(made.request == request.id && made.offer == .stop && made.isReadable)
@@ -143,6 +298,10 @@ private struct Cases: Decodable {
     await page.confirm()
     #expect(page.control == .none)
     #expect(try await row("library-map", page).offer == .start)
+    page.ask(.start, try await row("library-map", page))
+    await page.confirm()
+    #expect(page.control == .none)
+    #expect(try await row("library-map", page).state == .known(.ready))
 
     page.ask(.stop, seen)
     await page.confirm()
@@ -177,7 +336,7 @@ private struct Cases: Decodable {
     closed.form = newsletter
     #expect(!closed.canAdd && closed.list.state.value?.closedText != nil)
     await closed.add()
-    #expect(closed.addition == .form)
+    #expect(closed.addition == .none)
     closed.ask(.stop, try await row("library-map", closed))
     #expect(closed.control == .none)
     #expect(await !page(.older).isOffered)

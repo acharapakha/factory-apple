@@ -53,8 +53,6 @@ public struct ProjectRow: Identifiable, Hashable, Sendable {
     (self.since, self.problem) = (since, problem)
   }
 
-  /// Something goes on by itself, so the next answer can be different.
-  public var isUnderWay: Bool { [.known(.checking), .known(.settingUp), .known(.starting)].contains(state) }
   /// Whether its board can be opened.
   public var isReadable: Bool {
     project != nil && [.known(.ready), .known(.down), .known(.paused), .known(.archived)].contains(state)
@@ -79,17 +77,21 @@ public struct ProjectList: Hashable, Sendable {
   public let rows: [ProjectRow]
   /// Why nothing about projects can be asked for now.
   public let closed: String?
-  public init(rows: [ProjectRow], closed: String? = nil) { (self.rows, self.closed) = (rows, closed) }
-
   /// The rows to show, without the refused changes that stand beside their project.
-  public var shown: [ProjectRow] { rows.filter { row in !isBesideItsProject(row) } }
-  public func refusedChanges(of row: ProjectRow) -> [ProjectRow] {
-    guard let project = row.project else { return [] }
-    return rows.filter { $0.project == nil && $0.changeOf == project && $0.state == .known(.refused) }
+  public let shown: [ProjectRow]
+  private let refused: [String: [ProjectRow]]
+
+  public init(rows: [ProjectRow], closed: String? = nil) {
+    (self.rows, self.closed) = (rows, closed)
+    let projects = Set(rows.compactMap(\.project))
+    func changed(_ row: ProjectRow) -> String? {
+      guard row.project == nil, row.state == .known(.refused), let project = row.changeOf else { return nil }
+      return projects.contains(project) ? project : nil
+    }
+    shown = rows.filter { changed($0) == nil }
+    refused = Dictionary(grouping: rows.filter { changed($0) != nil }) { $0.changeOf ?? "" }
   }
-  private func isBesideItsProject(_ row: ProjectRow) -> Bool {
-    row.project == nil && row.state == .known(.refused) && row.changeOf != nil && rows.contains { $0.project == row.changeOf }
-  }
+  public func refusedChanges(of row: ProjectRow) -> [ProjectRow] { row.project.flatMap { refused[$0] } ?? [] }
 }
 
 /// What the owner writes to add a project.

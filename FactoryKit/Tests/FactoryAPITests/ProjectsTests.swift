@@ -24,6 +24,8 @@ private final class Hall: Sendable {
     var decline: (code: String, ref: String?)?
     var receipts: [String: Data] = [:]
     var namesOtherRequest = false
+    /// What each project offers. Without an entry its capabilities can't be read.
+    var offers = Dictionary(uniqueKeysWithValues: (1...3).map { ("proj-\($0)", ["GetCommand", "ControlProjectLifecycle"]) })
   }
   let world = Mutex(World())
   func set(_ change: (inout World) -> Void) { world.withLock { change(&$0) } }
@@ -42,7 +44,8 @@ private final class Hall: Sendable {
         return .init(body: Data(#"{"versions":\#(versions),\#(known)}"#.utf8))
       }
       if parts.last == "capabilities" {
-        let offered = #""operations":["GetCommand","ControlProjectLifecycle"],"channels":[]"#
+        guard let offers = now.offers[parts[2]] else { return problem("access_denied", 404) }
+        let offered = #""operations":[\#(quoted(offers))],"channels":[]"#
         return .init(body: Data(#"{"projectId":"\#(parts[2])","name":"\#(parts[2])","versions":\#(versions),\#(offered)}"#.utf8))
       }
       if parts.contains("commands") {
@@ -101,7 +104,7 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
   #expect(newer.rows.map(\.state) == [.other("melting"), .known(.refused), .known(.refused)] && newer.closed == "new")
   #expect(newer.refusedChanges(of: newer.rows[0]).first?.problem?.ticket == "DOC-12")
   #expect(Set(newer.rows.map(\.id)).count == 3)
-  #expect(server.questions.last?.path == "/v1/instance/projects")
+  #expect(server.questions.contains { $0.path == "/v1/instance/projects" })
 }
 
 @Test func aProjectIsAskedForAsTheContractSays() async throws {
@@ -122,6 +125,32 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
   await #expect(throws: AnswerLost.self) { try await source.add(request) }
 }
 
+/// Why: what one project allows says nothing about another one, and one that was added later was never asked.
+@Test func aStopIsOfferedOnlyByTheProjectItself() async throws {
+  let hall = Hall()
+  hall.set {
+    $0.projects = ["proj-1", "proj-2"]
+    $0.offers = ["proj-1": ["GetCommand", "ControlProjectLifecycle"], "proj-2": ["ControlProjectLifecycle"]]
+    let rows = (1...3).map { #"{"name":"docs-\#($0)","projectId":"proj-\#($0)","revision":"3","state":"ready"}"# }
+    $0.list = Data(#"{"acceptsProjects":true,"projects":[\#(rows.joined(separator: ","))]}"#.utf8)
+  }
+  let server = try await hall.serve()
+  let source = try await connect(server)
+  #expect(try await source.projects().rows.map(\.offer) == [.stop, nil, nil])
+  hall.set { $0.offers["proj-3"] = ["GetCommand", "ControlProjectLifecycle"] }
+  #expect(try await source.projects().rows.map(\.offer) == [.stop, nil, .stop])
+  let asked = server.questions.count
+  _ = try await source.projects()
+  #expect(server.questions.count == asked + 1)
+
+  // Another version of the factory can offer something else.
+  let list = hall.world.withLock { $0.list }
+  hall.set { ($0.list, $0.offers["proj-1"]) = (Data(), ["GetCommand"]) }
+  await #expect(throws: SourceProblem.self) { try await source.projects() }
+  hall.set { $0.list = list }
+  #expect(try await source.projects().rows.map(\.offer) == [nil, nil, .stop])
+}
+
 @Test func aStopNamesWhatWasSeenAndItsReceiptSaysHowItEnded() async throws {
   let hall = Hall()
   let server = try await hall.serve()
@@ -134,6 +163,11 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
   let sent = try #require(server.questions.last)
   #expect(sent.path == "/v1/projects/proj-1/lifecycle")
   #expect(sent.json?["payload"] as? NSDictionary == ["variant": "suspend"] && sent.json?["expectedRevision"] as? String == "3")
+
+  let paused = ProjectRow(id: "a", name: "docs", project: "proj-1", revision: "4", state: .known(.paused))
+  #expect(try await source.control(try #require(ProjectControl(.start, paused))) == .done)
+  let started = try #require(server.questions.last?.json)
+  #expect(started["payload"] as? NSDictionary == ["variant": "resume"] && started["expectedRevision"] as? String == "4")
 
   hall.set { $0.decline = ("unroutable", "open_item:DOC-12") }
   #expect(try await source.control(try stop()) == .refused(.refused(code: "unroutable", ticket: "DOC-12")))
