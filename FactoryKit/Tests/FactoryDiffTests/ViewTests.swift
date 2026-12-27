@@ -172,8 +172,9 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
   await controller.load(short)
   await first.value
   #expect(controller.change?.bytes == short)
-  let cancelled = Task { await controller.load(long) }
-  while controller.loads < 3 { await Task.yield() }
+  // It runs up to its reading at once, so on a busy Mac it can't finish before it is cancelled.
+  let cancelled = Task.immediate { await controller.load(long) }
+  #expect(controller.loads == 3)
   cancelled.cancel()
   await cancelled.value
   #expect(controller.change == nil)
@@ -281,7 +282,8 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
     let isHigh = name != "f"
     #expect((screen.head() > 300) == isHigh)
     #expect(screen.seen(at: screen.edge + 5)?.spoken.hasPrefix("File \(name)") == true)
-    screen.scroll(to: 5_000)
+    // A fixed height is another row when the system's scroll bar takes width from the text, which can start at any time.
+    screen.scroll(to: screen.visible.minY + (try #require(screen.top(.line(105)))))
     let first = isHigh ? "Added," : "File f"
     // The Mac can pin a row a moment after the table has moved.
     for _ in 0..<50 where screen.seen(at: screen.edge + 5)?.spoken.prefix(6) != first[...] {
