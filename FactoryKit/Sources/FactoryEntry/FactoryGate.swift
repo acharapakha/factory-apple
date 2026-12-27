@@ -171,19 +171,30 @@ private struct SignInForm: View {
   @Environment(\.factoryTheme) private var theme
   @State private var address = ""
   @State private var login = ""
+  @FocusState private var writing: String?
+  #if os(iOS)
+    // The iPhone makes a prompt that has no room small, and in large words only one word has room.
+    private static let prompts = (address: "Address", login: "Login")
+    private static let hint = " An address looks like \("http://127.0.0.1:8090")."
+  #else
+    private static let prompts = (address: "Address, such as http://127.0.0.1:8090", login: "Login from the terminal")
+    private static let hint = ""
+  #endif
 
   var body: some View {
     Form {
       Section {
         TextField(
           "Address", text: $address,
-          prompt: Text("Address, such as \("http://127.0.0.1:8090")").foregroundStyle(theme.textSecondary))
-        SecureField("Login", text: $login, prompt: Text("Login from the terminal").foregroundStyle(theme.textSecondary))
+          prompt: Text(verbatim: Self.prompts.address).foregroundStyle(theme.textSecondary)
+        ).signInField("Address", $writing)
+        SecureField("Login", text: $login, prompt: Text(verbatim: Self.prompts.login).foregroundStyle(theme.textSecondary))
+          .signInField("Login", $writing)
       } header: {
         Text("Sign in").factoryFont(.h3).foregroundStyle(theme.heading)
       } footer: {
         VStack(alignment: .leading, spacing: FactorySpacing.md) {
-          Text("Make a login for this device in the terminal with login create, and paste it here once.")
+          Text("Make a login for this device in the terminal with login create, and paste it here once.\(Self.hint)")
             .factoryFont(.detail).foregroundStyle(theme.textSecondary)
           if let problem { FactoryBanner(tone: .attention, title: "Not signed in", message: problem.text) }
         }
@@ -202,10 +213,27 @@ private struct SignInForm: View {
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .autocorrectionDisabled()
+    .factoryFont(.body)
+    #if os(macOS)
+      // The fields of a form are else only as high as their line, too low to hit.
+      .textFieldStyle(.roundedBorder).controlSize(.large)
+    #endif
     #if os(iOS)
       .textInputAutocapitalization(.never)
     #endif
     .onAppear { address = session.address }
+  }
+}
+
+extension View {
+  /// On the iPhone a field with a prompt loses its name, and only its line can be touched.
+  fileprivate func signInField(_ name: String, _ writing: FocusState<String?>.Binding) -> some View {
+    #if os(iOS)
+      accessibilityLabel(name).focused(writing, equals: name)
+        .frame(minHeight: FactoryMetrics.controlMin).contentShape(.rect).onTapGesture { writing.wrappedValue = name }
+    #else
+      self
+    #endif
   }
 }
 

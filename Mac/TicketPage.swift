@@ -68,7 +68,7 @@ struct TicketPage: View {
       FactoryKeyValueRow(
         "Waits for", value: ticket.holding.isEmpty ? "Nothing" : ticket.holding.joined(separator: "; "))
       if let url = desk.core.link(to: ticket) {
-        Link("Read it in the tracker", destination: url).factoryFont(.bodyStrong).foregroundStyle(theme.link)
+        Link("Read it in the tracker", destination: url).factoryFont(.bodyStrong).foregroundStyle(theme.link).asTarget()
       }
     }
   }

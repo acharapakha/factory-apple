@@ -70,7 +70,7 @@ struct ItemPage: View {
       FactoryKeyValueRow(
         "Pull request", value: "\(repository) \(number)", detail: commit.map { "Merged as \($0.prefix(12))" })
       if let url {
-        Link("Open pull request \(number)", destination: url).factoryFont(.bodyStrong).foregroundStyle(theme.link)
+        Link("Open pull request \(number)", destination: url).factoryFont(.bodyStrong).foregroundStyle(theme.link).asTarget()
       }
     }
   }

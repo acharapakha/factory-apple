@@ -182,11 +182,13 @@ private struct CardButton: View {
     .buttonStyle(.plain)
     // The board is one stop of the Tab key, and its arrow keys go from card to card.
     .focusable(false)
-    .help(card.accessibilityDescription)
     .contextMenu { if let url = card.url { Link("Open \(card.id.rawValue) in \(tracker)", destination: url) } }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(card.accessibilityDescription)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
+    // Without its children the button would no longer say that it is one.
+    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    // Two lines can cut the title.
+    .help(card.accessibilityDescription)
   }
   private var meta: some View {
     Text(verbatim: card.id.rawValue).factoryFont(.codeSmall).foregroundStyle(theme.textSecondary).lineLimit(1)

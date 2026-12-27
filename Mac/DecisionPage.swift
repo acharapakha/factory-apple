@@ -60,7 +60,7 @@ struct DecisionPage: View {
       if let summary = approval.listed { Words("Asked \(Clock.short(summary.askedAt))", .detail) }
       if let item {
         Button("Item \(item.ticket.rawValue)") { desk.open(.item(item.id)) }
-          .buttonStyle(.link).factoryFont(.bodyStrong).foregroundStyle(theme.link)
+          .buttonStyle(.link).factoryFont(.bodyStrong).foregroundStyle(theme.link).asTarget()
       }
     }
   }

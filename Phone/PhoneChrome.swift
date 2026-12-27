@@ -171,6 +171,7 @@ struct PhoneField: View {
   let label, prompt: String
   @Binding var text: String
   var isSecure = false
+  @FocusState private var isWriting: Bool
   var body: some View {
     // The system's own placeholder is too pale to read.
     let prompt = Text(prompt).foregroundStyle(theme.textSecondary)
@@ -183,9 +184,12 @@ struct PhoneField: View {
       } else {
         TextField(label, text: $text, prompt: prompt, axis: .vertical).lineLimit(3...6)
       }
-    }.accessibilityLabel(label)
+    }.accessibilityLabel(label).focused($isWriting)
       .factoryFont(.body).foregroundStyle(theme.textStrong).padding(FactorySpacing.md)
-      .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.surfaceAlt))
+      .frame(minHeight: FactoryMetrics.controlMin)
+      // The whole box can be touched. Not by a larger shape of the field itself: with that the system takes it for in
+      // reach when the bar at the bottom covers it, and doesn't scroll to it.
+      .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.surfaceAlt).onTapGesture { isWriting = true })
       .overlay(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).strokeBorder(theme.borderControl, lineWidth: FactoryMetrics.borderWidth))
       .id(Self.place)
   }

@@ -133,6 +133,8 @@ struct Document<Content: View>: View {
   }
 }
 extension View {
+  /// High enough to hit: a link is else only as high as its line.
+  func asTarget() -> some View { frame(minHeight: 24).contentShape(.rect) }
   /// The place of all that stands above and in a `Document`.
   func asColumn() -> some View {
     frame(maxWidth: 900, alignment: .leading)

@@ -276,6 +276,8 @@ struct AnswerBar: View {
         .padding(FactorySpacing.sm)
         .background(theme.background, in: .rect(cornerRadius: FactoryRadius.element))
         .overlay(RoundedRectangle(cornerRadius: FactoryRadius.element).strokeBorder(theme.borderControl))
+        // The box looks like the field, so a click on its edge has to work as well.
+        .contentShape(.rect).onTapGesture { isWriting = true }
         .focused($isWriting)
         .frame(maxWidth: 560)
         .onAppear { isWriting = true }

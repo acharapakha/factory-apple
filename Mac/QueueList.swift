@@ -140,6 +140,8 @@ struct QueueRow: View {
     .padding(FactorySpacing.sm)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
+    // Two lines can cut the title and the state.
+    .help([title?.sourceText, title?.quoted ?? otherwise, state, detail].compactMap(\.self).joined(separator: ", "))
   }
 }
 

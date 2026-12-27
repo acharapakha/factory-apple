@@ -104,7 +104,8 @@ public struct BoardListView: View {
       .buttonStyle(.plain)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(card.accessibilityDescription)
-      .accessibilityAddTraits(selection == card.id ? .isSelected : [])
+      // Without its children the button would no longer say on the Mac that it is one.
+      .accessibilityAddTraits(selection == card.id ? [.isButton, .isSelected] : .isButton)
       .accessibilityFocused($accessibleSelection, equals: card.id)
 
       if let url = card.url {
