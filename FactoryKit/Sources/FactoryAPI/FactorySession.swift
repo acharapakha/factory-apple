@@ -230,8 +230,10 @@ public final class FactorySession {
     if isLeaving {
       _ = await signOut()
     } else {
-      leave(.opening)
-      await open()
+      leave(.leaving(failed: false))
+      let mine = turn
+      let isGone = await inOrder { await self.removeOutdated() }
+      if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
     }
   }
 
@@ -261,9 +263,14 @@ public final class FactorySession {
     let isKept = await isWritten(login, for: address)
     // The one before would else come back at the next start. As long as it can't be removed, nobody gets in.
     isOutdated = !isKept
-    if !isKept, await !removeOutdated() {
-      if turn == mine { leave(.leaving(failed: true)) }
-      return false
+    if !isKept {
+      // Until then no notes belong to this device's login, so no removal takes any along.
+      whose = nil
+      guard await removeOutdated() else {
+        if turn == mine { leave(.leaving(failed: true)) }
+        return false
+      }
+      whose = SavedCommands.mark(of: login, at: address)
     }
     (keepsLogin, held, passedUnclear) = (isKept, isKept ? nil : (login, address), false)
     return true

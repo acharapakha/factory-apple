@@ -895,6 +895,9 @@ private final class Gate: Sendable {
   await next.removeAgain()
   if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
   #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
+  let other = try await gate.serve()
+  await next.signIn(address: other.address.absoluteString, login: "made-up-1")
+  #expect(next.address == other.address.absoluteString && device.notes == notes)
 }
 
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.

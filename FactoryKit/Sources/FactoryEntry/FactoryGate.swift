@@ -64,11 +64,12 @@ public struct FactoryGate<Screens: View>: View {
   @ViewBuilder private var page: some View {
     if session.isKeptWaiting { silence } else { statePage }
   }
+  private var isEntering: Bool { if case .entering = session.state { true } else { false } }
   private var silence: some View {
     Notice(
       title: "This device doesn't answer",
       message:
-        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. If this stays, restart the device. The next start tries again. \(lastWay)"
+        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. \(isEntering ? "If this stays, sign out here before you restart the device. Else the login from before can open again." : "If this stays, restart the device. The next start tries again. \(lastWay)")"
     ) {
       if case .leaving = session.state {} else { SignOutButton() }
     }
@@ -76,9 +77,11 @@ public struct FactoryGate<Screens: View>: View {
   /// Nobody stays shut out for good when the Keychain never gives the login back.
   #if os(iOS)
     // The iPhone shows nobody its Keychain. Without the app's settings the login is not looked for any more.
-    private var lastWay: String { "If it still stays, delete this app and install it again." }
+    private var lastWay: String {
+      "If it still stays, delete this app and install it again. Its notes of all requests go with it, so look on the board first what became of the last ones."
+    }
     private func notesStay(_: URL) -> String {
-      "The login is gone, but notes of its requests are still on this device. Unlock the device and try again. If they still stay, delete this app and install it again."
+      "The login is gone, but notes of its requests are still on this device. Unlock the device and try again. \(lastWay)"
     }
   #else
     private var lastWay: String {
