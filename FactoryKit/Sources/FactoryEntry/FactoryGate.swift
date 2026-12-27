@@ -65,6 +65,14 @@ public struct FactoryGate<Screens: View>: View {
     switch session.state {
     case .opening, .entering, .open: ProgressView("Asking the factory")
     case .signedOut(let problem): SignInForm(session: session, problem: problem)
+    case .leaving(failed: false): ProgressView("Signing out")
+    case .leaving(failed: true):
+      Notice(
+        title: "Not everything could be removed",
+        message: "The login or notes of its requests are still on this device. Unlock the device and try again."
+      ) {
+        Button("Try again") { Task { _ = await session.signOut() } }
+      }
     case .waiting(let problem):
       Notice(title: "No answer", message: problem.text) { SignOutButton() }
     case .choosing(let projects):
@@ -153,15 +161,10 @@ private struct GoOnButton: View {
 
   var body: some View {
     Button(title) { Task { failed = await !session.giveUp(id, signIn: signIn) } }
-      .notRemoved($failed)
-  }
-}
-extension View {
-  fileprivate func notRemoved(_ failed: Binding<Bool>) -> some View {
-    alert("Not everything could be removed", isPresented: failed) {
-    } message: {
-      Text("Unlock the device and try again.")
-    }
+      .alert("Not everything could be removed", isPresented: $failed) {
+      } message: {
+        Text("Unlock the device and try again.")
+      }
   }
 }
 
@@ -212,6 +215,17 @@ private struct SignInForm: View {
       .keyboardShortcut(.defaultAction)
       .disabled(address.isEmpty || login.isEmpty)
       .listRowBackground(theme.surface)
+      if !session.address.isEmpty {
+        Section {
+          SignOutButton()
+        } footer: {
+          Text(
+            "This device may still keep a login for \(session.address) and notes of its requests. Signing out removes them, and so does signing in to another factory."
+          )
+          .factoryFont(.detail).foregroundStyle(theme.textSecondary)
+        }
+        .listRowBackground(theme.surface)
+      }
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
@@ -256,21 +270,19 @@ extension View {
 public struct SignOutButton: View {
   @Environment(FactorySession.self) private var session: FactorySession?
   @State private var asks = false
-  @State private var failed = false
   public init() {}
 
   public var body: some View {
     if let session {
       Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { asks = true }
         .confirmationDialog("Sign out on this device?", isPresented: $asks) {
-          Button("Sign out", role: .destructive) { Task { failed = await !session.signOut() } }
+          Button("Sign out", role: .destructive) { Task { _ = await session.signOut() } }
         } message: {
           Text(
             session.keepsLogin
               ? "The login and the notes of its requests are removed from this device."
               : "This app can't keep the login, so it asks for it again at each start.")
         }
-        .notRemoved($failed)
     }
   }
 }

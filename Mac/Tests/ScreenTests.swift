@@ -930,6 +930,24 @@
       #expect(problem == .source(.offline))
       #expect(problem?.text.contains("keeps trying") == false)
     }
+
+    /// Why: a login that the factory refused stayed on the device, and the form showed no way to remove it.
+    @Test func theFormOffersToRemoveWhatIsKept() async throws {
+      var heights: [CGFloat] = []
+      for address in ["", "http://127.0.0.1:9"] {
+        let settings = try #require(UserDefaults(suiteName: "sign-in-\(UUID().uuidString)"))
+        settings.set(address, forKey: "factoryAddress")
+        let session = FactorySession(logins: NoLogins(), settings: settings, folder: .temporaryDirectory)
+        await session.signIn(address: "none", login: "made-up")
+        // Low enough that the form scrolls, so that its height is that of what it holds.
+        let keys = try await Keys(FactoryGate(session) { _ in Text("In") }, size: CGSize(width: 700, height: 200))
+        try await Self.until { keys.fields.count == 2 }
+        keys.window.layoutIfNeeded()
+        heights.append(try #require(keys.fields[0].enclosingScrollView?.documentView).frame.height)
+      }
+      // The system draws the button without a view of its own, so only its room can be seen from here.
+      #expect(heights[1] > heights[0] + 60)
+    }
   }
 
   /// A device that keeps no login.

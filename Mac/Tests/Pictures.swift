@@ -127,6 +127,12 @@
       await session.signIn(address: "http://127.0.0.1:9", login: "made-up")
       try await save(gate, "gate-problem-\(theme.id)", theme, .large, size)
       try await save(gate, "gate-problem-\(theme.id)-large", theme, .accessibility5, size)
+      settings.set("http://127.0.0.1:9", forKey: "factoryAddress")
+      let kept = FactorySession(logins: LockedLogins(), settings: settings, folder: .temporaryDirectory)
+      await kept.signIn(address: "http://127.0.0.1:9", login: "made-up")
+      try await save(FactoryGate(kept) { DeskWindow($0) }, "gate-kept-\(theme.id)", theme, .large, size)
+      #expect(await !kept.signOut())
+      try await save(FactoryGate(kept) { DeskWindow($0) }, "gate-not-removed-\(theme.id)", theme, .large, size)
     }
     /// The repository's own development API, which `FACTORY_TEST_ROOT` names the checkout of: from the sign-in to the end
     /// of a decision, over HTTP. Its login is fixed and made up.
@@ -170,6 +176,11 @@
       desk.page = .board
       try await save(DeskView(desk: desk).environment(session), "real-board", .solarizedDark, .large, size)
       #expect(await session.signOut())
+    }
+    private struct LockedLogins: LoginStore {
+      func token(for _: URL) throws -> String? { throw SourceProblem.loginUnavailable }
+      func keep(_: String, for _: URL) {}
+      func forget(_: URL) {}
     }
     private func draw(
       _ scenario: Scenario, _ shown: Shown, theme: FactoryTheme = .solarizedDark, text: DynamicTypeSize = .large,
