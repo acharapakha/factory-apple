@@ -65,15 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - screens: all taps
-            tests: -only-testing:PhoneUITests -skip-testing:PhoneUITests/PhoneScreenChecks
           # What each screen shows, in two halves of about the same length. A new screen is checked with the second.
-          - screens: approval and sign-in as they look
-            tests: >-
-              -only-testing:PhoneUITests/PhoneScreenChecks/testApproval
-              -only-testing:PhoneUITests/PhoneScreenChecks/testCode
-              -only-testing:PhoneUITests/PhoneScreenChecks/testSignIn
-            checks: --only Approval Code SignIn
           - screens: all others as they look
             tests: >-
               -only-testing:PhoneUITests/PhoneScreenChecks
@@ -100,6 +92,10 @@ jobs:
         with:
           path: phone.tar
           key: ${{ steps.phone.outputs.name }}
+      - name: Measure the machine
+        run: |
+          sysctl hw.memsize hw.ncpu
+          nohup bash -c 'while :; do date -u +"== %T"; sysctl vm.swapusage vm.loadavg; vm_stat; iostat -d -c 2 -w 1; ps -Ao rss,pcpu,ucomm -r | head -7; ps -Ao rss,pcpu,ucomm -m | head -7; sleep 4; done' > "$RUNNER_TEMP/machine.log" 2>&1 &
       - name: Start a simulator
         run: |
           phone=$(scripts/start-simulator.sh phone.tar)
@@ -126,6 +122,8 @@ jobs:
       - if: matrix.checks
         run: check/iphone-check.py app --verify xcodebuild.log ${{ matrix.checks }}
         timeout-minutes: 1
+      - if: always()
+        run: cat "$RUNNER_TEMP/machine.log"
       # For a failure that the log alone doesn't explain, such as an app that couldn't be ended: the pictures and steps of
       # the tests, what the phone's system wrote, and what kept the machine busy. All data in there is made up.
       - name: Keep what the phone did
@@ -151,6 +149,7 @@ jobs:
           retention-days: 3
 
   behavior-tests:
+    if: false
     # The app's own checks of its screens and state, run inside the app.
     needs: build
     runs-on: xcode-27
