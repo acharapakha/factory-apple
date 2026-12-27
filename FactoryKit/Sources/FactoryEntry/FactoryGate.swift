@@ -64,12 +64,11 @@ public struct FactoryGate<Screens: View>: View {
   @ViewBuilder private var page: some View {
     if session.isKeptWaiting { silence } else { statePage }
   }
-  private var isEntering: Bool { if case .entering = session.state { true } else { false } }
   private var silence: some View {
     Notice(
       title: "This device doesn't answer",
       message:
-        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. \(isEntering ? "If this stays, sign out here before you restart the device. Else the login from before can open again." : "If this stays, restart the device. The next start tries again. \(lastWay)")"
+        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. If this stays, restart the device. The next start tries again. If that doesn't help, end the login in the terminal with login revoke. \(lastWay)"
     ) {
       if case .leaving = session.state {} else { SignOutButton() }
     }
@@ -78,7 +77,7 @@ public struct FactoryGate<Screens: View>: View {
   #if os(iOS)
     // The iPhone shows nobody its Keychain. Without the app's settings the login is not looked for any more.
     private var lastWay: String {
-      "If it still stays, delete this app and install it again. Its notes of all requests go with it, so look on the board first what became of the last ones."
+      "If it still stays, look on the board first what became of your last requests. All notes of them on this phone are lost with the next step: delete this app and install it again."
     }
     private func notesStay(_: URL) -> String {
       "The login is gone, but notes of its requests are still on this device. Unlock the device and try again. \(lastWay)"
@@ -100,7 +99,7 @@ public struct FactoryGate<Screens: View>: View {
       Notice(
         title: "Not everything could be removed",
         message: session.stuckNotes.map(notesStay)
-          ?? "The login is still on this device. Unlock the device and try again. If that doesn't help, restart it. \(lastWay) End the login in the terminal with login revoke, too. Then nobody can use what is left of it."
+          ?? "The login is still on this device. Unlock the device and try again. If that doesn't help, restart it. If it stays all the same, end it in the terminal with login revoke. Then nobody can use it. \(lastWay)"
       ) {
         Button("Try again") { Task { await session.removeAgain() } }
       }

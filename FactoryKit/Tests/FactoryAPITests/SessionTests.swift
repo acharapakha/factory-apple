@@ -1155,6 +1155,39 @@ func theLastOfTwoSignInsIsKept(thenSignsOut: Bool) async throws {
   await entering.value
 }
 
+/// Why: an app that ended before the new login was written opened with the one before, for somebody else. A sign-out in
+/// that time took notes of the new one along, which keep a request from going out twice.
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func aLoginThatIsBeingReplacedIsNotUsed(signsOut: Bool) async throws {
+  let gate = Gate()
+  gate.set { $0.people["bobs"] = "bob" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let notes = device.notes
+  let pause = Pause()
+  device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
+  device.logins.refuses.withLock { $0 = true }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "bobs") }
+  await until { pause.isReached.withLock { $0 } }
+  if signsOut {
+    let leaving = Task { await session.signOut() }
+    await until { if case .leaving(failed: false) = session.state { true } else { false } }
+    pause.goOn.signal()
+    #expect(await leaving.value)
+  } else {
+    let next = await device.start()
+    if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+    pause.goOn.signal()
+  }
+  await entering.value
+  #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
+}
+
 /// Why: only one address is known, so the login for the one before stayed on the device for good.
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherFactoryTakesThePlaceOfTheFirst() async throws {
   let (gate, other) = (Gate(), Gate())
@@ -1381,7 +1414,8 @@ private final class EndingLogins: LoginStore {
     let after = await next.start()
     await until { if case .leaving(failed: false) = after.state { false } else { true } }
     if case .signedOut = after.state {
-      #expect(next.notes.isEmpty && next.logins.kept.withLock { $0.isEmpty }, "point \(point)")
+      // A sign-in that was cut off has an address and leaves the notes of the login before, which can still be asked about.
+      #expect((next.notes.isEmpty || !after.address.isEmpty) && next.logins.kept.withLock { $0.isEmpty }, "point \(point)")
     } else {
       #expect(source(after) != nil, "point \(point): \(after.state)")
       #expect(next.logins.kept.withLock { $0.keys.map(\.absoluteString) } == [after.address], "point \(point)")

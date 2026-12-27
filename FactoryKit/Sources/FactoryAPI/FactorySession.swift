@@ -7,13 +7,13 @@ import Observation
 ///
 /// What this device stores is in one of four conditions:
 /// - Nothing: no address.
-/// - Signed in: an address and whose notes there are, written before the login. The login itself can be missing or still
-///   be the one before, when the app ended in between. The next start then goes by the login that it finds.
-/// - Outdated: the Keychain took neither the new login nor gave back the one before at the same address. A mark says so
-///   before that is tried. The old login is never used then, nobody gets in until it is gone, and all notes stay.
+/// - Being replaced: an address and the mark of the login that is to be kept there, written before the login. Any other
+///   login that is found there is the one before. It is never used and has to go, and until it has gone nobody gets in. No
+///   notes belong to this device's login then, so no removal takes any along.
+/// - Signed in: an address and whose notes there are, written after the login.
 /// - Leaving: a mark is set as well. It is set before anything goes, and it goes last. The only way out is to remove all.
 ///
-/// Only `keep`, `removeOutdated` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
+/// Only `keep`, `removeOther` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
 @MainActor @Observable
 public final class FactorySession {
   public enum State: Sendable {
@@ -87,15 +87,16 @@ public final class FactorySession {
   @ObservationIgnored private var turn = 0
   private static let (addressKey, projectKey) = ("factoryAddress", "factoryProject")
   private static let (whoseKey, leavingKey) = ("factoryNotesOf", "factoryLeaving")
-  private static let outdatedKey = "factoryLoginOutdated"
+  private static let expectedKey = "factoryLoginToKeep"
   /// The mark of the present login in its notes. Those of anybody else are never removed.
   private var whose: String? {
     get { settings.string(forKey: Self.whoseKey) }
     set { settings.set(newValue, forKey: Self.whoseKey) }
   }
-  private var isOutdated: Bool {
-    get { settings.bool(forKey: Self.outdatedKey) }
-    set { settings.set(newValue, forKey: Self.outdatedKey) }
+  /// The mark of the login that is being kept.
+  private var expected: String? {
+    get { settings.string(forKey: Self.expectedKey) }
+    set { settings.set(newValue, forKey: Self.expectedKey) }
   }
   private var isLeaving: Bool {
     get { settings.bool(forKey: Self.leavingKey) }
@@ -227,12 +228,13 @@ public final class FactorySession {
 
   /// After a removal that failed. Only a sign-out takes the notes along.
   public func removeAgain() async {
+    guard case .leaving(failed: true) = state else { return }
     if isLeaving {
       _ = await signOut()
     } else {
       leave(.leaving(failed: false))
       let mine = turn
-      let isGone = await inOrder { await self.removeOutdated() }
+      let isGone = await inOrder { await self.removeOther() }
       if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
     }
   }
@@ -257,28 +259,25 @@ public final class FactorySession {
         return false
       }
     }
-    whose = SavedCommands.mark(of: login, at: address)
+    let mark = SavedCommands.mark(of: login, at: address)
+    (expected, whose, held) = (mark, nil, nil)
     self.address = address.absoluteString
     settings.removeObject(forKey: Self.projectKey)
     let isKept = await isWritten(login, for: address)
-    // The one before would else come back at the next start. As long as it can't be removed, nobody gets in.
-    isOutdated = !isKept
-    if !isKept {
-      // Until then no notes belong to this device's login, so no removal takes any along.
-      whose = nil
-      guard await removeOutdated() else {
-        if turn == mine { leave(.leaving(failed: true)) }
-        return false
-      }
-      whose = SavedCommands.mark(of: login, at: address)
+    if !isKept, await !removeOther() {
+      if turn == mine { leave(.leaving(failed: true)) }
+      return false
     }
+    // Something else was begun. The next start finds this login, or a sign-out removes it.
+    guard turn == mine else { return false }
     (keepsLogin, held, passedUnclear) = (isKept, isKept ? nil : (login, address), false)
+    (whose, expected) = (mark, nil)
     return true
   }
-  private func removeOutdated() async -> Bool {
-    held = nil
+  /// Removes the login before the one that was to be kept, and no notes.
+  private func removeOther() async -> Bool {
     do { if let address = Self.address(address) { try await forget(address) } } catch { return false }
-    isOutdated = false
+    expected = nil
     return true
   }
   /// It can begin anew wherever it was cut off. What was sent before has no way to write a note any more.
@@ -293,7 +292,7 @@ public final class FactorySession {
       return false
     }
     address = ""
-    for key in [Self.projectKey, Self.whoseKey, Self.outdatedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
+    for key in [Self.projectKey, Self.whoseKey, Self.expectedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
@@ -343,11 +342,6 @@ public final class FactorySession {
     leave(state)
     let mine = turn
     guard let address = Self.address(address) else { return state = .signedOut(nil) }
-    if isOutdated {
-      let isGone = await inOrder { await self.removeOutdated() }
-      guard turn == mine else { return }
-      guard isGone else { return state = .leaving(failed: true) }
-    }
     let login: String?
     do {
       login = try await held?.address == address ? held?.login : inOrder { await self.kept(for: address) }.get()
@@ -357,7 +351,13 @@ public final class FactorySession {
     }
     guard turn == mine else { return }
     guard let login, let new = connect(address, login) else { return state = .signedOut(nil) }
-    whose = SavedCommands.mark(of: login, at: address)
+    let mark = SavedCommands.mark(of: login, at: address)
+    if let expected, expected != mark {
+      let isGone = await inOrder { await self.removeOther() }
+      if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
+      return
+    }
+    (whose, expected) = (mark, nil)
     // From here on a sign-out can stop it.
     connection = new
     do throws(SourceProblem) {
