@@ -102,7 +102,11 @@ node --test 'scripts/*.test.ts' && node scripts/public-text.ts
 
 The first line formats the code as CI wants it. The second needs Node (`.nvmrc`) and holds references to private documents out of this public repository.
 
-CI runs three groups of jobs, and `ci-ok` is the one that a merge needs. `mac` builds the Mac app and tests it and the shared code. `ios` builds the iPhone app once and tests it on three simulators and in one run inside the app. A pull request starts only the group whose files it changes. `main` always runs both.
+CI runs three groups of jobs, and `ci-ok` is the one that a merge needs. `mac` builds the Mac app and tests it and the shared code. `ios` builds the iPhone app once and tests it on three simulators and in one run inside the app. A pull request starts only the group whose files it changes. A merge doesn't repeat what its pull request has just proven for the same files: the job `changes` then says which run it relies on, and in every other case both groups run. Once a week `main` runs both in any case.
+
+## Open points
+
+- **Requests for new projects** (`ListInstanceProjects`) are not shown yet, and nothing here reads them. When they are: `team_in_use` and `repository_in_use` can come without a project's name, because a login may not be allowed to see that project. Reading such an answer must not fail, and its text must read well without the name.
 
 ## Licence
 

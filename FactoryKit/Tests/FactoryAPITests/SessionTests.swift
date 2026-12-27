@@ -892,7 +892,12 @@ private final class Gate: Sendable {
   await entering.value
   #expect(saysNotRemoved(session))
   device.logins.keepsForever.withLock { $0 = false }
-  await next.removeAgain()
+  // Two taps on "Try again" remove it once.
+  let removals = Mutex(0)
+  device.logins.removing.withLock { $0 = { removals.withLock { $0 += 1 } } }
+  let taps = [Task { await next.removeAgain() }, Task { await next.removeAgain() }]
+  for tap in taps { await tap.value }
+  #expect(removals.withLock { $0 } == 1)
   if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
   #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
   let other = try await gate.serve()

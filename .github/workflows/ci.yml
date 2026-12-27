@@ -5,15 +5,21 @@ name: ci
 #   security  (the workflows themselves)
 #                                          all of them ── ci-ok (the one required check)
 #
-# On a pull request each group runs only when its files changed. On main both always run.
+# On a pull request each group runs only when its files changed. A merge doesn't repeat what its pull request has proven
+# for the same files: scripts/already-tested.py says when that is so. Once a week both groups run in any case.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "23 4 * * 1"
+  # The weekly run, started by hand.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  # The weekly run and a merge don't take each other's place in the queue.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   # Superseded runs of a pull request are cancelled; runs on main finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Keeps Git's advice out of the logs.
@@ -25,8 +31,13 @@ env:
   GIT_CONFIG_VALUE_1: "false"
 jobs:
   changes:
+    # already-tested.py reads in this name what a pull request went into.
+    name: changes (${{ github.base_ref || github.ref_name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
     outputs:
       mac: ${{ steps.select.outputs.mac }}
       ios: ${{ steps.select.outputs.ios }}
@@ -39,9 +50,15 @@ jobs:
       - id: select
         env:
           EVENT: ${{ github.event_name }}
+          # Only already-tested.py asks GitHub.
+          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: |
+          if [ "$EVENT" = push ]; then
+            scripts/already-tested.py mac ios
+            exit
+          fi
           # Files that neither app nor its tests are made of. Everything else starts the group it may belong to, new folders too.
-          neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/.*\.ts$'
+          neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/(.*\.ts|(test_)?already.tested\.py)$'
           job() {
             # grep ends with 1 when nothing is left, and with 2 when it failed. That must not skip a job.
             if [ "$EVENT" = pull_request ]; then
@@ -52,7 +69,8 @@ jobs:
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
           if [ "$EVENT" = pull_request ]; then git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changed"; fi
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
-          job ios 'Mac/|FactoryKit/Tests/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
+          # The iPhone build also compiles the shared tests.
+          job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
 
   lint:
     runs-on: ubuntu-latest
@@ -73,6 +91,7 @@ jobs:
       - run: shellcheck scripts/*.sh
       - run: python3 scripts/generate-tokens.py --check
       - run: python3 check/test_iphone_check.py
+      - run: python3 scripts/test_already_tested.py
       # No tracked text may cite the owner's private design documents.
       - run: node scripts/public-text.ts
       - run: node --test 'scripts/*.test.ts'
