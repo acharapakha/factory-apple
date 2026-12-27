@@ -5,13 +5,15 @@ import Observation
 /// Which factory this app is signed in to, from its start to a source that the screens can use. There is one for the
 /// whole app, shared by all windows: it owns the login and the commands of which no end is known.
 ///
-/// What this device stores is in one of three conditions:
+/// What this device stores is in one of four conditions:
 /// - Nothing: no address.
-/// - Signed in: an address and whose notes there are, written before the login. The login itself can be missing or still
-///   be the one before, when the app ended in between. The next start then goes by the login that it finds.
+/// - Being replaced: an address and the mark of the login that is to be kept there, written before the login. Any other
+///   login that is found there is the one before. It is never used and has to go, and until it has gone nobody gets in. No
+///   notes belong to this device's login then, so no removal takes any along.
+/// - Signed in: an address and whose notes there are, written after the login.
 /// - Leaving: a mark is set as well. It is set before anything goes, and it goes last. The only way out is to remove all.
 ///
-/// Only `keep` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
+/// Only `keep`, `removeOther` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
 @MainActor @Observable
 public final class FactorySession {
   public enum State: Sendable {
@@ -58,6 +60,11 @@ public final class FactorySession {
   public private(set) var stuck: FactoryCommand?
   /// False when this device can't keep the login, so that it is asked for again at the next start.
   public private(set) var keepsLogin = true
+  /// The Keychain or the files have not answered for a while. What was asked of them can't be taken back and still comes to
+  /// pass, so everything after it waits, and goes on by itself with the answer.
+  public private(set) var isKeptWaiting = false
+  /// The folder with the notes that could not be removed, when the login itself is gone.
+  public private(set) var stuckNotes: URL?
   /// Of the login that this device keeps or has kept. Empty when nothing of a login is left.
   public private(set) var address: String { didSet { settings.set(address, forKey: Self.addressKey) } }
 
@@ -65,6 +72,7 @@ public final class FactorySession {
   @ObservationIgnored private let settings: UserDefaults
   @ObservationIgnored private let folder: URL
   @ObservationIgnored private let every: Duration
+  @ObservationIgnored private let patience: Duration
   /// A login that the device's own store didn't take, as in a Mac app without a signing team.
   @ObservationIgnored private var held: (login: String, address: URL)?
   @ObservationIgnored private var connection: (transport: Transport, login: LiveLogin)?
@@ -73,16 +81,22 @@ public final class FactorySession {
   /// The owner knows of the unclear notes.
   @ObservationIgnored private var passedUnclear = false
   @ObservationIgnored private var isStepping = false
-  /// The last of the steps that change what is stored.
-  @ObservationIgnored private var last: Task<Bool, Never>?
+  /// The last of the steps that read or change what is stored.
+  @ObservationIgnored private var last: Task<Void, Never>?
   /// Each step ends the ones before it, so that a late answer changes nothing.
   @ObservationIgnored private var turn = 0
   private static let (addressKey, projectKey) = ("factoryAddress", "factoryProject")
   private static let (whoseKey, leavingKey) = ("factoryNotesOf", "factoryLeaving")
+  private static let expectedKey = "factoryLoginToKeep"
   /// The mark of the present login in its notes. Those of anybody else are never removed.
   private var whose: String? {
     get { settings.string(forKey: Self.whoseKey) }
     set { settings.set(newValue, forKey: Self.whoseKey) }
+  }
+  /// The mark of the login that is being kept.
+  private var expected: String? {
+    get { settings.string(forKey: Self.expectedKey) }
+    set { settings.set(newValue, forKey: Self.expectedKey) }
   }
   private var isLeaving: Bool {
     get { settings.bool(forKey: Self.leavingKey) }
@@ -93,11 +107,15 @@ public final class FactorySession {
   public convenience init(service: String) {
     self.init(logins: KeychainLogins(service: service), settings: .standard, folder: SavedCommands.folder)
   }
-  init(logins: any LoginStore, settings: UserDefaults, folder: URL, askEvery every: Duration = .seconds(5)) {
+  init(
+    logins: any LoginStore, settings: UserDefaults, folder: URL, askEvery every: Duration = .seconds(5),
+    patience: Duration = .seconds(10)
+  ) {
     self.logins = logins
     self.settings = settings
     self.folder = folder
     self.every = every
+    self.patience = patience
     address = settings.string(forKey: Self.addressKey) ?? ""
   }
 
@@ -208,12 +226,25 @@ public final class FactorySession {
     return isOut
   }
 
-  private func inOrder(_ step: @escaping @MainActor () async -> Bool) async -> Bool {
+  /// After a removal that failed. Only a sign-out takes the notes along.
+  public func removeAgain() async {
+    guard case .leaving(failed: true) = state else { return }
+    if isLeaving {
+      _ = await signOut()
+    } else {
+      leave(.leaving(failed: false))
+      let mine = turn
+      let isGone = await inOrder { await self.removeOther() }
+      if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
+    }
+  }
+
+  private func inOrder<Value: Sendable>(_ step: @escaping @MainActor () async -> Value) async -> Value {
     let task = Task { [last] in
-      _ = await last?.value
+      await last?.value
       return await step()
     }
-    last = task
+    last = Task { _ = await task.value }
     return await task.value
   }
   /// False when something else was begun since, or when the login for another factory could not be removed first.
@@ -228,39 +259,66 @@ public final class FactorySession {
         return false
       }
     }
-    whose = SavedCommands.mark(of: login, at: address)
+    let mark = SavedCommands.mark(of: login, at: address)
+    // In this order, also below: wherever the app ends, the two marks are never there together.
+    whose = nil
+    expected = mark
+    held = nil
     self.address = address.absoluteString
     settings.removeObject(forKey: Self.projectKey)
-    let isKept = await Self.keep(login, for: address, logins)
-    // The one before would else come back at the next start.
-    if !isKept { try? await Self.forget(address, logins) }
+    let isKept = await isWritten(login, for: address)
+    if !isKept, await !removeOther() {
+      if turn == mine { leave(.leaving(failed: true)) }
+      return false
+    }
+    // Something else was begun. The next start finds this login, or a sign-out removes it.
+    guard turn == mine else { return false }
     (keepsLogin, held, passedUnclear) = (isKept, isKept ? nil : (login, address), false)
+    expected = nil
+    whose = mark
+    return true
+  }
+  /// Removes the login before the one that was to be kept, and no notes.
+  private func removeOther() async -> Bool {
+    do { if let address = Self.address(address) { try await forget(address) } } catch { return false }
+    expected = nil
     return true
   }
   /// It can begin anew wherever it was cut off. What was sent before has no way to write a note any more.
   private func remove() async -> Bool {
     isLeaving = true
-    held = nil
+    (held, stuckNotes) = (nil, nil)
     do {
-      if let address = Self.address(address) { try await Self.forget(address, logins) }
-      if let whose { try await Self.clean(whose, folder) }
+      if let address = Self.address(address) { try await forget(address) }
     } catch { return false }
+    do { if let whose { try await clean(whose) } } catch {
+      stuckNotes = folder
+      return false
+    }
     address = ""
-    for key in [Self.projectKey, Self.whoseKey, Self.leavingKey] { settings.removeObject(forKey: key) }
+    for key in [Self.projectKey, Self.whoseKey, Self.expectedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
   /// tasks share: with as many waiting as there are processors, nothing else in the app would go on.
-  private static func aside<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
-    try await withCheckedThrowingContinuation { next in
+  private func aside<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+    let watch = Task {
+      try? await Task.sleep(for: patience)
+      if !Task.isCancelled { isKeptWaiting = true }
+    }
+    defer {
+      watch.cancel()
+      isKeptWaiting = false
+    }
+    return try await withCheckedThrowingContinuation { next in
       DispatchQueue.global(qos: .userInitiated).async { next.resume(with: Result(catching: work)) }
     }
   }
-  private static func forget(_ address: URL, _ logins: any LoginStore) async throws {
-    try await aside { try logins.forget(address) }
+  private func forget(_ address: URL) async throws {
+    try await aside { [logins] in try logins.forget(address) }
   }
-  private static func clean(_ mark: String, _ folder: URL) async throws {
-    try await aside { try SavedCommands.removeAll(of: mark, in: folder) }
+  private func clean(_ mark: String) async throws {
+    try await aside { [folder] in try SavedCommands.removeAll(of: mark, in: folder) }
   }
   /// The only way out of a login and out of a connection. Nothing that was learned with it stays on a screen; what is
   /// still noted is found again by the next one.
@@ -273,11 +331,11 @@ public final class FactorySession {
     state = next
   }
 
-  private static func keep(_ login: String, for address: URL, _ logins: any LoginStore) async -> Bool {
-    (try? await aside { try logins.keep(login, for: address) }) != nil
+  private func isWritten(_ login: String, for address: URL) async -> Bool {
+    (try? await aside { [logins] in try logins.keep(login, for: address) }) != nil
   }
-  private static func kept(for address: URL, _ logins: any LoginStore) async throws -> String? {
-    try await aside { try logins.token(for: address) }
+  private func kept(for address: URL) async -> Result<String?, any Error> {
+    do { return .success(try await aside { [logins] in try logins.token(for: address) }) } catch { return .failure(error) }
   }
 
   private func open() async {
@@ -289,13 +347,22 @@ public final class FactorySession {
     let mine = turn
     guard let address = Self.address(address) else { return state = .signedOut(nil) }
     let login: String?
-    do { login = try await held?.address == address ? held?.login : Self.kept(for: address, logins) } catch {
+    do {
+      login = try await held?.address == address ? held?.login : inOrder { await self.kept(for: address) }.get()
+    } catch {
       if turn == mine { state = .waiting(.loginUnavailable) }
       return
     }
     guard turn == mine else { return }
     guard let login, let new = connect(address, login) else { return state = .signedOut(nil) }
-    whose = SavedCommands.mark(of: login, at: address)
+    let mark = SavedCommands.mark(of: login, at: address)
+    if let expected, expected != mark {
+      let isGone = await inOrder { await self.removeOther() }
+      if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
+      return
+    }
+    expected = nil
+    whose = mark
     // From here on a sign-out can stop it.
     connection = new
     do throws(SourceProblem) {

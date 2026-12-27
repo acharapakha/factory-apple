@@ -17,6 +17,9 @@ arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("screens", nargs="?", choices=("demo", "app"), default="demo",
                        help="the demo, which proves that the checks find what is planted, or the real screens of the app")
 arguments.add_argument("--verify", metavar="BUNDLE", help="only read whether all checks passed in this result of a test run")
+part = arguments.add_mutually_exclusive_group()
+part.add_argument("--only", nargs="+", metavar="SCREEN", help="the run had only the checks of these screens")
+part.add_argument("--without", nargs="+", metavar="SCREEN", help="the run had the checks of all but these screens")
 arguments = arguments.parse_args()
 if arguments.screens == "app":
     # The app takes longer to build than the demo.
@@ -25,6 +28,10 @@ if arguments.screens == "app":
 else:
     folder, project, scheme, bundle_name, suite, limit = here / "DemoPhone", "DemoPhone", "DemoPhone", "DemoPhoneUITests", "DemoPhoneUITests", 300
     expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether"}
+named = {f"test{name}" for name in arguments.only or arguments.without or ()}
+if named - expected:
+    sys.exit(f"No such checks: {sorted(named - expected)}")
+expected = named if arguments.only else expected - named
 timeout = int(os.getenv("FACTORY_CHECK_TIMEOUT", limit))
 deadline = time.monotonic() + timeout
 name = f"factory-check-iphone-{uuid.uuid4()}"
