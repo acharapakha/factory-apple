@@ -63,11 +63,15 @@ public final class FactorySession {
   /// The owner knows of the unclear notes.
   @ObservationIgnored private var passedUnclear = false
   @ObservationIgnored private var isStepping = false
-  /// A sign-out is under way. The loop begins nothing with a login that goes.
-  @ObservationIgnored private var isLeaving = false
+  /// The sign-out that is under way. Until it has ended nothing begins with the login that goes, and nobody signs in.
+  @ObservationIgnored private var signingOut: Task<Bool, Never>?
+  /// Writes a new login. A sign-out waits for it, for it can remove only what is there.
+  @ObservationIgnored private var keeping: Task<Void, Never>?
   /// Each step ends the ones before it, so that a late answer changes nothing.
   @ObservationIgnored private var turn = 0
-  private static let (addressKey, projectKey) = ("factoryAddress", "factoryProject")
+  /// `leftKey` is there from the begin of a removal until login and notes are gone. It says whose notes they are, also
+  /// after a new start.
+  private static let (addressKey, projectKey, leftKey) = ("factoryAddress", "factoryProject", "factoryNotesLeft")
 
   /// `service` names the app in the Keychain.
   public convenience init(service: String) {
@@ -84,7 +88,7 @@ public final class FactorySession {
   /// window starts it with `.task`; together they ask no more than one. A window that closes interrupts no question.
   public func run() async {
     while !Task.isCancelled {
-      if !isStepping, !isLeaving {
+      if !isStepping {
         isStepping = true
         await Task { await step() }.value
         isStepping = false
@@ -93,6 +97,7 @@ public final class FactorySession {
     }
   }
   private func step() async {
+    guard signingOut == nil else { return }
     switch state {
     case .opening, .waiting: await open()
     case .unsettled: await settle()
@@ -103,6 +108,7 @@ public final class FactorySession {
 
   /// Takes a login that was made for this device in the terminal. It is kept only when the factory knows it.
   public func signIn(address text: String, login: String) async {
+    while let signingOut { _ = await signingOut.value }
     leave(.entering)
     let mine = turn
     let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -113,19 +119,24 @@ public final class FactorySession {
     do throws(SourceProblem) {
       let found = try await HTTPSource.discover(new.transport)
       guard turn == mine else { return }
-      let isKept = await Self.keep(login, for: address, logins)
+      let keeping = Task {
+        let isKept = await Self.keep(login, for: address, logins)
+        (keepsLogin, held) = (isKept, isKept ? nil : (login, address))
+        settings.set(address.absoluteString, forKey: Self.addressKey)
+        settings.removeObject(forKey: Self.projectKey)
+        settings.removeObject(forKey: Self.leftKey)
+        passedUnclear = false
+      }
+      self.keeping = keeping
+      await keeping.value
       guard turn == mine else { return }
-      (keepsLogin, held) = (isKept, isKept ? nil : (login, address))
-      settings.set(address.absoluteString, forKey: Self.addressKey)
-      settings.removeObject(forKey: Self.projectKey)
-      passedUnclear = false
       await enter(found, new)
     } catch {
       if turn == mine { state = .signedOut(.source(error)) }
     }
   }
   public func choose(_ project: FactoryProject) async {
-    guard case .choosing = state, let connection else { return }
+    guard signingOut == nil, case .choosing = state, let connection else { return }
     state = .entering
     settings.set(project.id, forKey: Self.projectKey)
     await enter([project], connection)
@@ -173,32 +184,51 @@ public final class FactorySession {
   }
 
   /// Removes the login and then its notes from this device. The login itself is ended in the terminal. False when not
-  /// everything could be removed; the session goes on then, and it can be tried again.
+  /// everything could be removed; it can be tried again then. Whoever asks meanwhile gets the same result.
   public func signOut() async -> Bool {
-    guard !isLeaving else { return false }
-    isLeaving = true
-    defer { isLeaving = false }
-    let mine = turn
-    if let address = Self.address(address) {
-      let login = connection?.login.text ?? (held?.address == address ? held?.login : nil)
-      do { try await Self.remove(login, at: address, logins, folder, source?.saved) } catch { return false }
-      // Somebody signs in anew meanwhile, and that is another login.
-      guard turn == mine else { return true }
+    if let signingOut { return await signingOut.value }
+    // What is on its way changes nothing any more, and nothing new is sent.
+    turn += 1
+    connection?.login.use(.paused)
+    let removal = Task {
+      defer { signingOut = nil }
+      return await remove()
     }
-    settings.removeObject(forKey: Self.addressKey)
-    settings.removeObject(forKey: Self.projectKey)
+    signingOut = removal
+    return await removal.value
+  }
+  private func remove() async -> Bool {
+    await keeping?.value
+    var left = settings.string(forKey: Self.leftKey)
+    do {
+      if let address = Self.address(address) {
+        let known = connection?.login.text ?? (held?.address == address ? held?.login : nil)
+        let mark = if let left { left } else { try await Self.mark(known, at: address, logins) }
+        // It is written first, so that the next start can finish what the end of the app cuts off.
+        settings.set(mark, forKey: Self.leftKey)
+        try await Self.forget(address, logins)
+        left = mark
+        if let mark { try await Self.clean(mark, folder, source?.saved) }
+      }
+    } catch {
+      if left == nil { settings.removeObject(forKey: Self.leftKey) }
+      // Without its login no page can go on, and what was being entered is entered anew.
+      let isEntering = if case .entering = state { true } else { false }
+      if left != nil || isEntering { leave(.waiting(.loginUnavailable)) } else { connection?.login.use(.free) }
+      return false
+    }
+    for key in [Self.addressKey, Self.projectKey, Self.leftKey] { settings.removeObject(forKey: key) }
     held = nil
     leave(.signedOut(nil))
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't.
-  @concurrent private static func remove(
-    _ known: String?, at address: URL, _ logins: any LoginStore, _ folder: URL, _ saved: SavedCommands?
-  ) async throws {
-    let login = try known ?? logins.token(for: address)
-    try logins.forget(address)
-    guard let login else { return }
-    func clean() throws { try SavedCommands.removeAll(of: login, at: address, in: folder) }
+  @concurrent private static func mark(_ known: String?, at address: URL, _ logins: any LoginStore) async throws -> String? {
+    try (known ?? logins.token(for: address)).map { SavedCommands.mark(of: $0, at: address) }
+  }
+  @concurrent private static func forget(_ address: URL, _ logins: any LoginStore) async throws { try logins.forget(address) }
+  @concurrent private static func clean(_ mark: String, _ folder: URL, _ saved: SavedCommands?) async throws {
+    func clean() throws { try SavedCommands.removeAll(of: mark, in: folder) }
     if let saved { try saved.close(clean) } else { try clean() }
   }
   /// The only way out of a login and out of a connection. Nothing that was learned with it stays on a screen; what is
@@ -207,7 +237,7 @@ public final class FactorySession {
     turn += 1
     signInID = UUID()
     source?.saved?.close {}
-    connection?.login.end()
+    connection?.login.use(.over)
     (connection, source, desk, ends, stuck, stuckEnd) = (nil, nil, nil, [], nil, nil)
     state = next
   }
@@ -222,6 +252,8 @@ public final class FactorySession {
   private func open() async {
     leave(state)
     let mine = turn
+    // Only the sign-out can go on.
+    guard settings.string(forKey: Self.leftKey) == nil else { return state = .waiting(.loginUnavailable) }
     guard let address = Self.address(address) else { return state = .signedOut(nil) }
     let login: String?
     do { login = try await held?.address == address ? held?.login : Self.kept(for: address, logins) } catch {
@@ -230,6 +262,8 @@ public final class FactorySession {
     }
     guard turn == mine else { return }
     guard let login, let new = connect(address, login) else { return state = .signedOut(nil) }
+    // From here on a sign-out can stop it.
+    connection = new
     do throws(SourceProblem) {
       let found = try await HTTPSource.discover(new.transport)
       if turn == mine { await enter(found, new) }
@@ -254,7 +288,7 @@ public final class FactorySession {
   }
   /// The screens come only when each command from before has an end, is known to be under way, or was given up.
   private func settle() async {
-    guard let source, let desk else { return }
+    guard signingOut == nil, let source, let desk else { return }
     turn += 1
     let mine = turn
     do throws(SourceProblem) {
@@ -313,7 +347,7 @@ public final class FactorySession {
     let login = LiveLogin(login, address)
     return Transport(address: address, logins: login) { [weak self] in
       Task { @MainActor in
-        guard let self, self.connection?.login === login else { return }
+        guard let self, self.signingOut == nil, self.connection?.login === login else { return }
         self.leave(.signedOut(.source(.signedOut)))
       }
     }.map { ($0, login) }
@@ -344,12 +378,17 @@ extension FactorySession.SignInProblem {
 /// The login of one connection. After its end nothing is sent with it any more, and the next login is not used by what
 /// was begun before.
 private final class LiveLogin: LoginStore {
+  enum Use { case free, paused, over }
   let text: String
   private let factory: URL
-  private let isOver = Mutex(false)
+  private let use = Mutex(Use.free)
   init(_ text: String, _ factory: URL) { (self.text, self.factory) = (text, factory) }
-  func end() { isOver.withLock { $0 = true } }
-  func token(for asked: URL) -> String? { asked == factory && !isOver.withLock { $0 } ? text : nil }
+  func use(_ next: Use) { use.withLock { $0 = next } }
+  func token(for asked: URL) throws -> String? {
+    let use = use.withLock { $0 }
+    if use == .paused { throw SourceProblem.loginUnavailable }
+    return asked == factory && use == .free ? text : nil
+  }
   func keep(_: String, for _: URL) {}
   func forget(_: URL) {}
 }

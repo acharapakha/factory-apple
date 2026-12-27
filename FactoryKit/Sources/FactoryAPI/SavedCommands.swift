@@ -80,8 +80,10 @@ final class SavedCommands: Sendable {
     self.root = root
     own = root.appending(
       path: Self.mark("\(factory.absoluteString) \(project)"), directoryHint: .isDirectory)
-    self.login = Self.mark("\(factory.absoluteString) \(login)")
+    self.login = Self.mark(of: login, at: factory)
   }
+  /// It stands in each note for the login that has sent it.
+  static func mark(of login: String, at factory: URL) -> String { mark("\(factory.absoluteString) \(login)") }
   private static func mark(_ text: String) -> String { String(HTTPSource.digest(Data(text.utf8)).dropFirst(7)) }
 
   /// It throws when the files can't be read now, because then a command may wait unseen.
@@ -139,11 +141,11 @@ final class SavedCommands: Sendable {
     try handle.synchronize()
   }
   func remove(_ command: FactoryCommand) throws { try change { try Self.remove(own.appending(path: file(command.id))) } }
-  /// What this login has sent, to every project.
-  static func removeAll(of login: String, at factory: URL, in root: URL) throws {
+  /// What the login with this mark has sent, to every project.
+  static func removeAll(of mark: String, in root: URL) throws {
     guard try root.exists() else { return }
     for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-      let saved = SavedCommands(root: root, own: folder, login: mark("\(factory.absoluteString) \(login)"))
+      let saved = SavedCommands(root: root, own: folder, login: mark)
       for command in try saved.all().own { try saved.remove(command) }
     }
   }
