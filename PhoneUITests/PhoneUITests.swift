@@ -35,6 +35,8 @@ nonisolated final class PhoneUITests: XCTestCase {
     let merge = app.staticTexts.matching(identifier: "confirmation-line")
       .matching(NSPredicate(format: "label CONTAINS 'method: squash'")).firstMatch
     XCTAssertTrue(merge.exists)
+    // The page is still on its way there, and a tap now would land beside the field.
+    checkCodeIsInSight(app, "largest text")
     code.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
     checkCodeIsInSight(app, "largest text with the keyboard")
