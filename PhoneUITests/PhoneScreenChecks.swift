@@ -80,7 +80,19 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         (checked, findings) = try audit()
       }
       XCTAssertGreaterThan(checked, 3)
-      XCTAssertEqual(findings.filter { !Self.isAccepted($0, on: screen.name) }, [], look)
+      let faults = findings.filter { !Self.isAccepted($0, on: screen.name) }
+      XCTAssertEqual(faults, [], look)
+      if !faults.isEmpty {
+        // The test has failed by now. What follows only helps to find out why: twice the system's audit of the text sizes
+        // found fault with texts that the recording shows growing.
+        keepForDiagnosis(app, "\(look), after the audit")
+        app = open(screen, theme: theme, isLargest: isLargest)
+        do {
+          let again = try audit().findings.filter { !Self.isAccepted($0, on: screen.name) }
+          print("For the diagnosis only, \(look), the audit after a restart of the app: \(again)")
+        } catch { print("For the diagnosis only, \(look), the audit after a restart of the app: \(error)") }
+        keepForDiagnosis(app, "\(look), after the second audit")
+      }
       if name == "board" {
         // The list makes a card only when it comes into sight, and in the largest text the first is far down.
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-34, Ticket title'")).firstMatch
@@ -98,6 +110,16 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         XCTAssertTrue(button.isEnabled && button.isHittable)
         XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, look)
       }
+    }
+  }
+
+  /// Each element with its label and frame, and a picture. XCTest doesn't tell the size of a font.
+  @MainActor private func keepForDiagnosis(_ app: XCUIApplication, _ name: String) {
+    let size = UIApplication.shared.preferredContentSizeCategory.rawValue
+    let words = "Started with \(app.launchArguments), the phone's own text size is \(size)\n\(app.debugDescription)"
+    for attachment in [XCTAttachment(string: words), XCTAttachment(screenshot: app.screenshot())] {
+      attachment.name = name
+      add(attachment)
     }
   }
 

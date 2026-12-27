@@ -106,7 +106,7 @@ CI runs three groups of jobs, and `ci-ok` is the one that a merge needs. `mac` b
 
 ## Open points
 
-- **Requests for new projects** (`ListInstanceProjects`) are not shown yet, and nothing here reads them. When they are: `team_in_use` and `repository_in_use` can come without a project's name, because a login may not be allowed to see that project. Reading such an answer must not fail, and its text must read well without the name.
+- **Requests for new projects** (`ListInstanceProjects`) are not shown yet, and nothing here reads them. When they are: `team_in_use` and `repository_in_use` can come without a project's name, because a login may not be allowed to see that project. Reading such an answer must not fail, and its text must read well without the name. The same list will also hold requests that change a project. So a row with a `requestId` can come without `repository` and `linearTeam`, always both or neither. Its problem can be `ticket_open`, `project_stopped` or `custom_profiles`, and can name a ticket (`problem.ticket`). A code that the app doesn't know gets a general sentence and never makes the list unreadable.
 
 ## Licence
 
