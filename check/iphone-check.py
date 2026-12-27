@@ -28,7 +28,8 @@ if arguments.screens == "app":
     expected = {f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code")}
 else:
     folder, project, scheme, bundle_name, suite, limit = here / "DemoPhone", "DemoPhone", "DemoPhone", "DemoPhoneUITests", "DemoPhoneUITests", 300
-    expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether"}
+    expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether",
+                "testAuditThatDoesNotEndIsNamed"}
 named = {f"test{name}" for name in arguments.only or arguments.without or ()}
 if named - expected:
     sys.exit(f"No such checks: {sorted(named - expected)}")
