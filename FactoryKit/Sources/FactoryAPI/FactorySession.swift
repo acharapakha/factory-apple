@@ -260,7 +260,10 @@ public final class FactorySession {
       }
     }
     let mark = SavedCommands.mark(of: login, at: address)
-    (expected, whose, held) = (mark, nil, nil)
+    // In this order, also below: wherever the app ends, the two marks are never there together.
+    whose = nil
+    expected = mark
+    held = nil
     self.address = address.absoluteString
     settings.removeObject(forKey: Self.projectKey)
     let isKept = await isWritten(login, for: address)
@@ -271,7 +274,8 @@ public final class FactorySession {
     // Something else was begun. The next start finds this login, or a sign-out removes it.
     guard turn == mine else { return false }
     (keepsLogin, held, passedUnclear) = (isKept, isKept ? nil : (login, address), false)
-    (whose, expected) = (mark, nil)
+    expected = nil
+    whose = mark
     return true
   }
   /// Removes the login before the one that was to be kept, and no notes.
@@ -357,7 +361,8 @@ public final class FactorySession {
       if turn == mine { state = isGone ? .signedOut(nil) : .leaving(failed: true) }
       return
     }
-    (whose, expected) = (mark, nil)
+    expected = nil
+    whose = mark
     // From here on a sign-out can stop it.
     connection = new
     do throws(SourceProblem) {

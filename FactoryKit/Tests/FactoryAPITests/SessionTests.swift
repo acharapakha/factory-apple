@@ -1407,6 +1407,9 @@ private final class EndingLogins: LoginStore {
     let next = try Device(folder: URL(filePath: #require(all[2] as? String), directoryHint: .isDirectory))
     defer { next.clear() }
     for (key, value) in try #require(all[0] as? [String: Any]) { next.settings.set(value, forKey: key) }
+    // Else a later removal takes notes along whose login was already being replaced.
+    let marks = ["factoryLoginToKeep", "factoryNotesOf"].compactMap(next.settings.string)
+    #expect(marks.count < 2, "point \(point)")
     for login in try #require(all[1] as? [[String]]) {
       let address = try #require(URL(string: login[0]))
       next.logins.kept.withLock { $0[address] = login[1] }
