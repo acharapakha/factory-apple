@@ -6,6 +6,7 @@
 	objects = {
 		56665B696B66FCFFE250AB1F = {isa = PBXBuildFile; fileRef = 0C38755E2229401ABEF2F30B; };
 		66786534164EFC76111EC590 = {isa = PBXBuildFile; fileRef = D4C305865445903E33D7ACEF; };
+		A1C3E5F7092B4D6F8A0C2E41 = {isa = PBXBuildFile; fileRef = A1C3E5F7092B4D6F8A0C2E40; };
 		B5B88748AC006032964B3CCC = {isa = PBXBuildFile; productRef = 70B6BC507A14D6129CF6B478; };
 		EF2FD1A301C2D5F64C58893B = {isa = PBXBuildFile; productRef = 82C5C074C60C77E8DE802194; };
 
@@ -19,17 +20,18 @@
 
 		0C38755E2229401ABEF2F30B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/DemoPhoneApp.swift; sourceTree = "<group>"; };
 		D4C305865445903E33D7ACEF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/DemoPhoneUITests.swift; sourceTree = "<group>"; };
+		A1C3E5F7092B4D6F8A0C2E40 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../PhoneAudit.swift; sourceTree = "<group>"; };
 		18E5E268857E3E8B0C540488 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DemoPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B762645869CFB7868A525306 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DemoPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 
 		3510D57F6616C883832C29FE = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B5B88748AC006032964B3CCC,); runOnlyForDeploymentPostprocessing = 0; };
 		A6EE0C7E9D798FB34F63EEE7 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (EF2FD1A301C2D5F64C58893B,); runOnlyForDeploymentPostprocessing = 0; };
 		6998BF4885E590DE99D59D91 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (56665B696B66FCFFE250AB1F,); runOnlyForDeploymentPostprocessing = 0; };
-		CE9789F1CDA7725131B08F4D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (66786534164EFC76111EC590,); runOnlyForDeploymentPostprocessing = 0; };
+		CE9789F1CDA7725131B08F4D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (66786534164EFC76111EC590, A1C3E5F7092B4D6F8A0C2E41,); runOnlyForDeploymentPostprocessing = 0; };
 
 		3107324C4BB9A9BD03E94014 = {isa = PBXGroup; children = (3C550C20E21B2BC0C19E57A4, 178A35AED34051ACB9E3D554, 4183E58B3100C997E5C3BBD3,); sourceTree = "<group>"; };
 		3C550C20E21B2BC0C19E57A4 = {isa = PBXGroup; children = (0C38755E2229401ABEF2F30B,); name = App; sourceTree = "<group>"; };
-		178A35AED34051ACB9E3D554 = {isa = PBXGroup; children = (D4C305865445903E33D7ACEF,); name = UITests; sourceTree = "<group>"; };
+		178A35AED34051ACB9E3D554 = {isa = PBXGroup; children = (D4C305865445903E33D7ACEF, A1C3E5F7092B4D6F8A0C2E40,); name = UITests; sourceTree = "<group>"; };
 		4183E58B3100C997E5C3BBD3 = {isa = PBXGroup; children = (18E5E268857E3E8B0C540488, B762645869CFB7868A525306,); name = Products; sourceTree = "<group>"; };
 
 		0B962B02F9B5AA782E380AF1 = {

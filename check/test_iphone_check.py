@@ -31,6 +31,14 @@ case "$step" in
     [[ $fault != signal ]] || kill -TERM "$PPID"
     echo "Executed 1 test, with 0 failures" ;;
   tests)
+    if [[ $fault == app ]]; then
+      echo '{"testNodes":[{"nodeType":"Test Suite","name":"Other","children":['
+      echo '{"nodeType":"Test Case","name":"needsAFactory()","result":"Skipped"}]},'
+      echo '{"nodeType":"Test Suite","name":"PhoneScreenChecks","children":['
+      echo '{"nodeType":"Test Case","name":"testDarkNormal()","result":"Passed"},'
+      echo '{"nodeType":"Test Case","name":"testPaperLargest()","result":"Passed"}]}]}'
+      exit
+    fi
     echo '{"testNodes":[{"nodeType":"Test Suite","name":"DemoPhoneUITests","children":['
     echo '{"nodeType":"Test Case","name":"testEachPlantedFaultAlone()","result":"Passed"}'
     if [[ $fault != missing ]]; then
@@ -46,18 +54,22 @@ esac
 
 
 class RunnerTests(unittest.TestCase):
-    def check_run(self, fault="", passes=False):
+    def check_run(self, fault="", passes=False, arguments=()):
         with tempfile.TemporaryDirectory() as folder:
             for tool in ("xcrun", "xcodebuild"):
                 path = Path(folder, tool)
                 path.write_text(TOOLS)
                 path.chmod(0o700)
-            result = subprocess.run([RUNNER], cwd=folder, timeout=30, capture_output=True, text=True,
+            result = subprocess.run([RUNNER, *arguments], cwd=folder, timeout=30, capture_output=True, text=True,
                                     env=dict(os.environ, PATH=folder + ":" + os.environ["PATH"],
                                              FACTORY_CHECK_TIMEOUT="4", FACTORY_CHECK_SIM_TYPE="phone",
                                              FACTORY_CHECK_NO_BUILD="0", fault=fault))
             self.assertEqual(result.returncode == 0, passes or not fault, result)
-            self.assertIn("delete", Path(folder, "calls").read_text().splitlines())
+            calls = Path(folder, "calls").read_text().splitlines()
+            if "--verify" in arguments:
+                self.assertEqual(calls, ["tests"])
+                return result.stderr
+            self.assertIn("delete", calls)
             if fault not in ("delete", "retained", "rejected"):
                 self.assertEqual(Path(folder, "device").read_text(), "")
             return result.stderr
@@ -79,6 +91,12 @@ class RunnerTests(unittest.TestCase):
         for fault, message in (("missing", "Missing tests"), ("Skipped", "Skipped"), ("Failed", "Failed")):
             with self.subTest(fault=fault):
                 self.assertIn(message, self.check_run(fault))
+
+    def test_app_and_result_of_another_run(self):
+        self.check_run("app", passes=True, arguments=["app"])
+        # What was skipped elsewhere is no matter, but the checks of the app must be there.
+        self.check_run("app", passes=True, arguments=["app", "--verify", "bundle"])
+        self.assertIn("Missing tests", self.check_run("missing", arguments=["app", "--verify", "bundle"]))
 
 
 if __name__ == "__main__":

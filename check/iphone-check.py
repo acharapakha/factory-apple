@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run the demo's screen checks on one disposable simulator. Every wait has an end, setup and cleanup included."""
+"""Run screen checks on one disposable simulator. Every wait has an end, setup and cleanup included."""
+import argparse
 import contextlib
 import json
 import os
@@ -11,7 +12,20 @@ import tempfile
 import time
 import uuid
 
-timeout = int(os.getenv("FACTORY_CHECK_TIMEOUT", "300"))
+here = Path(__file__).resolve().parent
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument("screens", nargs="?", choices=("demo", "app"), default="demo",
+                       help="the demo, which proves that the checks find what is planted, or the real screens of the app")
+arguments.add_argument("--verify", metavar="BUNDLE", help="only read whether all checks passed in this result of a test run")
+arguments = arguments.parse_args()
+if arguments.screens == "app":
+    # The app takes longer to build than the demo.
+    folder, project, scheme, bundle_name, suite, limit = here.parent, "Factory", "FactoryPhone", "PhoneUITests", "PhoneScreenChecks", 900
+    expected = {"testDarkNormal", "testPaperLargest"}
+else:
+    folder, project, scheme, bundle_name, suite, limit = here / "DemoPhone", "DemoPhone", "DemoPhone", "DemoPhoneUITests", "DemoPhoneUITests", 300
+    expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether"}
+timeout = int(os.getenv("FACTORY_CHECK_TIMEOUT", limit))
 deadline = time.monotonic() + timeout
 name = f"factory-check-iphone-{uuid.uuid4()}"
 signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -78,14 +92,13 @@ def remove(udid):
 
 
 def verify(bundle):
-    expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone",
-                "testAllFiveFaultsTogether"}
+    """Every expected test must be there and have passed. What else a run did is for its own exit code to say."""
     nodes = json.loads(run("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))["testNodes"]
     passed = set()
     while nodes:
         node = nodes.pop()
         nodes.extend(node.get("children", []))
-        if node["nodeType"] == "Test Case":
+        for node in node.get("children", []) if node["name"] == suite and node["nodeType"] == "Test Suite" else []:
             if node.get("result") != "Passed":  # Also a skipped test proves nothing.
                 raise RuntimeError(f"{node['name']}: {node.get('result')}, see {bundle}")
             passed.add(node["name"].removesuffix("()"))
@@ -95,8 +108,9 @@ def verify(bundle):
 
 
 def main():
-    demo = Path(__file__).resolve().parent / "DemoPhone"
-    build = Path(os.getenv("FACTORY_CHECK_DERIVED_DATA", demo / "DerivedData"))
+    if arguments.verify:
+        return verify(arguments.verify)
+    build = Path(os.getenv("FACTORY_CHECK_DERIVED_DATA", folder / "DerivedData"))
     action = "test-without-building" if os.getenv("FACTORY_CHECK_NO_BUILD") == "1" else "test"
     bundle = build / f"{name}.xcresult"
     phone = os.getenv("FACTORY_CHECK_SIM_TYPE")
@@ -112,10 +126,10 @@ def main():
         print(f"Created {name} ({udid}), results in {bundle}", flush=True)
         run("xcrun", "simctl", "boot", udid)
         run("xcrun", "simctl", "bootstatus", udid, "-b")
-        run("xcodebuild", action, "-project", demo / "DemoPhone.xcodeproj", "-scheme", "DemoPhone", "-jobs", "4",
+        run("xcodebuild", action, "-project", folder / f"{project}.xcodeproj", "-scheme", scheme, "-jobs", "4",
             "-destination", f"platform=iOS Simulator,id={udid}", "-derivedDataPath", build,
             "-resultBundlePath", bundle, "-parallel-testing-enabled", "NO",
-            "-only-testing:DemoPhoneUITests", "CODE_SIGNING_ALLOWED=NO")
+            f"-only-testing:{bundle_name}/{suite}", "CODE_SIGNING_ALLOWED=NO")
         verify(bundle)
     finally:
         remove(udid)
