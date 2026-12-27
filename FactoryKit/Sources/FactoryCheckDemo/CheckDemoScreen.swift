@@ -114,7 +114,7 @@ public struct CheckDemoScreen: View {
       Text(status).font(bodyFont).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.status")
       let digest = "Build digest sha256:9f84b2c1d0e7a43198bc52ef7109ab34"
       #if os(macOS)
-      Text(digest).font(smallFont).foregroundStyle(muted).lineLimit(1).frame(maxWidth: 180, alignment: .leading).help(digest).accessibilityIdentifier("demo.refWithHelp")
+      Text(digest).font(smallFont).foregroundStyle(muted).lineLimit(1).frame(maxWidth: 180, alignment: .leading).help(digest).accessibilityHint("").accessibilityIdentifier("demo.refWithHelp")
       #else
       Text(digest).font(smallFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("demo.refWithHelp")
       #endif

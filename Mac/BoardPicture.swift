@@ -188,7 +188,7 @@ private struct CardButton: View {
     // Without its children the button would no longer say that it is one.
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     // Two lines can cut the title.
-    .help(card.accessibilityDescription)
+    .wholeText(card.accessibilityDescription)
   }
   private var meta: some View {
     Text(verbatim: card.id.rawValue).factoryFont(.codeSmall).foregroundStyle(theme.textSecondary).lineLimit(1)

@@ -124,14 +124,64 @@ final class MacScreenCheckTests: XCTestCase {
     let stage = HiddenStage(size: CGSize(width: 360, height: 200)) { _, _ in
       VStack(alignment: .leading, spacing: 10) {
         Text("Loading…").foregroundStyle(.black).accessibilityIdentifier("reg.ellipsis")
-        Text(full).foregroundStyle(.black).lineLimit(1).frame(width: 100, alignment: .leading).help(full).accessibilityIdentifier("reg.withFull")
+        Text(full).foregroundStyle(.black).lineLimit(1).frame(width: 100, alignment: .leading).help(full).accessibilityHint("").accessibilityIdentifier("reg.withFull")
+        Text(full).foregroundStyle(.black).help(full).accessibilityIdentifier("reg.saidTwice")
         Text(full).foregroundStyle(.black).lineLimit(1).frame(width: 100, alignment: .leading).help("Unrelated long tooltip text").accessibilityIdentifier("reg.unrelatedHelp")
+        // What a container says in place of its parts covers only what it says.
+        VStack { Text("Title"); Text(full).lineLimit(1).frame(width: 100) }.foregroundStyle(.black)
+          .accessibilityElement(children: .ignore).accessibilityLabel("Title").help("Title, more").accessibilityHint("").accessibilityIdentifier("reg.container")
       }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white)
     }
     defer { stage.close() }
     let (_, findings) = try ScreenAudit.audit(stage: stage)
     XCTAssertFalse(findings.contains { $0.element == "reg.ellipsis" || $0.element == "reg.withFull" }, "\(findings)")
     XCTAssertTrue(findings.contains { $0.kind == .shortenedText && $0.element == "reg.unrelatedHelp" }, "\(findings)")
+    XCTAssertTrue(findings.contains { $0.kind == .shortenedText && $0.element == "reg.container" }, "\(findings)")
+    XCTAssertEqual(findings.filter { $0.kind == .saidTwice }.map(\.element), ["reg.saidTwice"], "\(findings)")
+  }
+
+  func testWhatIsHiddenOrOnlyTextIsNoControlOnTheScreen() throws {
+    struct Folded: NSViewRepresentable {
+      func makeNSView(context: Context) -> NSView {
+        let view = NSView(), button = NSButton(title: "Folded", target: nil, action: nil)
+        button.frame = CGRect(x: 0, y: 0, width: 100, height: 30)
+        view.addSubview(button)
+        return view
+      }
+      func updateNSView(_ view: NSView, context: Context) { Task { view.isHidden = true } }
+    }
+    let stage = HiddenStage(size: CGSize(width: 400, height: 200)) { _, _ in
+      VStack { Text("Only text").foregroundStyle(.black); Folded().frame(width: 200, height: 60) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
+    }
+    defer { stage.close() }
+    let (_, findings) = try ScreenAudit.audit(stage: stage, required: ["Only text", "Folded"], controls: ["Only text", "Folded"])
+    XCTAssertEqual(findings.map(\.kind), [.missing, .missing, .missing], "\(findings)")
+    XCTAssertEqual(findings.map(\.element), ["Folded", "Folded", "Only text"], "\(findings)")
+  }
+
+  func testWhatScrollsBesideTheWindowIsOutside() throws {
+    let stage = HiddenStage(size: CGSize(width: 400, height: 200)) { _, _ in
+      ScrollView { Text("Far away").foregroundStyle(.black) }.frame(width: 200).offset(x: 350)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
+    }
+    defer { stage.close() }
+    let (_, findings) = try ScreenAudit.audit(stage: stage)
+    XCTAssertTrue(findings.contains { $0.kind == .outsideWindow && $0.element.contains("Far away") }, "\(findings)")
+  }
+
+  func testAnOptionWithoutIdentifierIsTheOneChosen() throws {
+    var chosen: [String] = []
+    let stage = HiddenStage(size: CGSize(width: 400, height: 200)) { _, _ in
+      VStack {
+        Button("Other") { chosen.append("Other") }
+        VStack { Button("Low") { chosen.append("Low") }; Button("High") { chosen.append("High") } }
+          .accessibilityElement(children: .contain).accessibilityIdentifier("reg.group")
+      }
+    }
+    defer { stage.close() }
+    try stage.choose(container: "reg.group", option: "High")
+    XCTAssertEqual(chosen, ["High"])
   }
 
   func testLastClosedStageRestoresTheTestHost() {

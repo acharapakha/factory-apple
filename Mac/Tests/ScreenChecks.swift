@@ -13,7 +13,7 @@
 
   /// What `ScreenAudit` finds on the real screens: something missing, a control without a name or too small, text that is
   /// cut or too pale, and what stands outside the window.
-  @Suite(.serialized) struct ScreenChecks {
+  @Suite(.serialized, .timeLimit(.minutes(2))) struct ScreenChecks {
     enum Shown: String, CaseIterable {
       case queue, board, item, decision, signIn, start, approval
 
@@ -23,7 +23,7 @@
         case .queue: (["7 need you", "Your decision", "Needs a look", "Pull request title, \"Ask for a second factor*", "4 under way, 4 ended", "Choose an entry"], [])
         case .board: (["library-map", "No ready ticket can be started now*"], ["LIB-34, Ticket title*", "LIB-41, Ticket title*"])
         case .item: (["Ticket title, \"Keep the filter*", "Now", "History", "Review by a second agent", "What the agents used", "What you can do"], ["Open pull request 118", "End it…", "Close"])
-        case .decision: (["Critical", "Pull request title, \"Ask for a second factor*", "Read this first", "What an approval would do", "Checks", "Your answer", "You have not opened the change yet."], ["Show change", "Item LIB-41", "Approve…", "Reject…", "Leave it"])
+        case .decision: (["Critical", "Pull request title, \"Ask for a second factor*", "Read this first", "What an approval would do", "Checks", "Review by a second agent", "Your answer", "You have not opened the change yet."], ["Show change", "Item LIB-41", "Approve…", "Reject…", "Leave it"])
         case .signIn: (["Sign in", "Make a login for this device*"], ["Address", "Login", "Sign in"])
         case .start: (["Ready", "Start this ticket?", "Ticket title, \"Warn when*", "Ticket description", "Comment 1 of 1", "The factory makes an item of it*"], ["Go back", "Start this ticket"])
         case .approval: (["Approve exactly this change?", "MAKE A CRITICAL CHANGE.*", "It can be taken back only*"], ["One-time code from your authenticator", "Go back", "Approve this change"])
@@ -55,6 +55,12 @@
         let (checked, findings) = try ScreenAudit.audit(stage: stage, required: shown.required.texts, controls: shown.required.controls)
         #expect(checked > 10)
         #expect(findings == [], "\(shown) \(theme) \(text) \(height)")
+        if shown == .signIn {
+          // Only then the button is on, and what is off is not judged by its colors.
+          for field in ["Address", "Login"] { try stage.type("made-up", into: field) }
+          #expect(stage.nodes().contains { $0.says("Sign in") && $0.isInteractive && $0.enabled })
+          #expect(try ScreenAudit.audit(stage: stage, controls: shown.required.controls).findings == [], "filled \(theme) \(text)")
+        }
         if let folder = ProcessInfo.processInfo.environment["FACTORY_PICTURES"] {
           try stage.pngData().write(to: URL(filePath: folder).appending(path: "check-\(shown)-\(theme)-\(text)-\(Int(height)).png"))
         }
@@ -62,16 +68,22 @@
     }
 
     private func stage(_ shown: Shown, _ theme: CheckTheme, _ text: CheckTextSize, _ height: CGFloat) async throws -> HiddenStage {
-      func stage(_ view: some View) async throws -> HiddenStage {
+      func stage(_ view: some View, when isReady: () -> Bool = { true }) async throws -> HiddenStage {
         let stage = HiddenStage(size: CGSize(width: 1_180, height: height), theme: theme, textSize: text) { theme, _ in
           view.factoryTheme(theme == .dark ? .solarizedDark : .paper)
         }
-        // The screens ask and lay out in tasks of their own. What is missing after that is for the audit to say.
-        let end = ContinuousClock.now + .seconds(5), texts = shown.required.texts, controls = shown.controls(at: text)
-        repeat { try await Task.sleep(for: .milliseconds(150)) } while ContinuousClock.now < end
-          && !texts.union(controls).allSatisfy { text in stage.nodes().contains { $0.says(text) } }
-        try await Task.sleep(for: .milliseconds(150))
-        return stage
+        do {
+          // The screens ask and lay out in tasks of their own. What is missing after that is for the audit to say.
+          let end = ContinuousClock.now + .seconds(20), texts = shown.required.texts, controls = shown.controls(at: text)
+          repeat { try await Task.sleep(for: .milliseconds(150)) } while ContinuousClock.now < end
+            && !(isReady() && texts.union(controls).allSatisfy { text in stage.nodes().contains { $0.says(text) } })
+          #expect(isReady())
+          try await Task.sleep(for: .milliseconds(150))
+          return stage
+        } catch {
+          stage.close()
+          throw error
+        }
       }
       if shown == .signIn {
         let settings = try #require(UserDefaults(suiteName: "checks-\(UUID().uuidString)"))
@@ -87,8 +99,9 @@
       await desk.queue.refresh()
       switch shown {
       case .queue, .signIn: break
-      // Without the queue at the side: it is folded away there, but its texts would still count.
-      case .board: return try await stage(BoardPage(desk: desk))
+      // Without the queue at the side: it is folded away there, but the places of its texts would still be told.
+      // The list says the same as the picture, and is there until that is made.
+      case .board: return try await stage(BoardPage(desk: desk)) { text == .largest || desk.boardPlace.picture != nil }
       case .item: desk.open(.item("item-38"))
       case .decision, .approval:
         desk.open(.approval("approval-41"))

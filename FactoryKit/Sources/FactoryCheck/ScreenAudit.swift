@@ -4,7 +4,7 @@ import Foundation
 
 public enum AuditFault: String, CaseIterable, Sendable {
   case missing, unnamed, smallTarget = "small-target", lowContrast = "low-contrast"
-  case outsideWindow = "outside-window", shortenedText = "shortened-text", nothingChecked = "nothing-checked"
+  case outsideWindow = "outside-window", shortenedText = "shortened-text", saidTwice = "said-twice", nothingChecked = "nothing-checked"
 }
 
 public struct AuditFinding: Equatable, Sendable, CustomStringConvertible {
@@ -63,6 +63,10 @@ public enum ScreenAudit {
       if node.isInteractive && node.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         findings.append(AuditFinding(kind: .unnamed, element: node.tag, detail: "Control has no accessible name"))
       }
+      let more = [node.help, node.isNamedByPlaceholder ? "" : node.placeholder]
+      if more.contains(where: { more in [node.name, node.value].contains { !$0.isEmpty && more.contains($0) } }) {
+        findings.append(AuditFinding(kind: .saidTwice, element: node.tag, detail: "VoiceOver reads the same words again after it"))
+      }
       guard let frame = node.frame, frame.width > 0.5, frame.height > 0.5 else {
         findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Invalid or collapsed frame")); continue
       }
@@ -71,7 +75,7 @@ public enum ScreenAudit {
       }
       if !node.scrolls && !allowed.contains(frame) {
         findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Outside window bounds"))
-      } else if node.scrolls, let sb = node.scrollBounds, frame.minX < sb.minX - 0.5 || frame.maxX > sb.maxX + 0.5 {
+      } else if node.scrolls, let sb = node.scrollBounds, frame.minX < max(sb.minX, bounds.minX) - 0.5 || frame.maxX > min(sb.maxX, bounds.maxX) + 0.5 {
         findings.append(AuditFinding(kind: .outsideWindow, element: node.tag, detail: "Overflows scroll bounds horizontally"))
       }
     }
@@ -81,17 +85,18 @@ public enum ScreenAudit {
       let owner = matchingNode(for: viewRect, in: nodes)
       let tag = owner?.tag ?? "text@\(Int(layout.rect.minX)),\(Int(layout.rect.minY))"
 
+      let clipped = viewRect.intersection(bounds).intersection(owner?.scrollBounds ?? bounds)
       if layout.isTruncated {
-        let full = owner.map { $0.value.isEmpty ? $0.name : $0.value } ?? ""
-        let help = owner?.help.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if full.isEmpty || !help.contains(full) {
-          findings.append(AuditFinding(kind: .shortenedText, element: tag, detail: "Truncated without matching full form"))
+        // VoiceOver must say all of it, and the pointer show it, which can only get to what is in sight.
+        let full = layout.text ?? "", said = (owner?.name ?? "") + "\n" + (owner?.value ?? "")
+        if full.isEmpty || !said.contains(full)
+            || !clipped.isEmpty && !stage.toolTip(at: CGPoint(x: clipped.midX, y: clipped.midY)).contains(full) {
+          findings.append(AuditFinding(kind: .shortenedText, element: tag, detail: "\"\(full)\" is cut, and not whole in its help and for VoiceOver"))
         }
       }
       // Only a control can be off. The view around a text that can be selected says that of itself, too.
       if let owner, owner.isInteractive ? !owner.enabled : owner.isBlank { continue }
       // A sliver at the edge of what scrolls has no whole letter to measure.
-      let clipped = viewRect.intersection(bounds).intersection(owner?.scrollBounds ?? bounds)
       guard clipped.width >= 3, clipped.height >= min(16, viewRect.height * 0.6) else { continue }
       checked += 1
       findings += contrastFindings(in: clipped, element: tag, pixels: pixels, view: view)

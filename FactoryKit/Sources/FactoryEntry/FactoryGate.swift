@@ -177,7 +177,7 @@ private struct SignInForm: View {
     private static let prompts = (address: "Address", login: "Login")
     private static let hint = " An address looks like \("http://127.0.0.1:8090")."
   #else
-    private static let prompts = (address: "Address, such as http://127.0.0.1:8090", login: "Login from the terminal")
+    private static let prompts = (address: "http://127.0.0.1:8090", login: "From the terminal")
     private static let hint = ""
   #endif
 
@@ -200,11 +200,14 @@ private struct SignInForm: View {
         }
       }
       .listRowBackground(theme.surface)
-      Button("Sign in") {
+      Button {
         let given = login
         // It doesn't stay on the screen, whatever comes of it.
         login = ""
         Task { await session.signIn(address: address, login: given) }
+      } label: {
+        // The system's own words on a button of the Mac don't grow.
+        Text("Sign in").factoryFont(.bodyStrong)
       }
       .keyboardShortcut(.defaultAction)
       .disabled(address.isEmpty || login.isEmpty)

@@ -91,6 +91,11 @@ struct Words: View {
   }
 }
 
+extension View {
+  /// What the pointer shows where lines are cut. VoiceOver has all of it already and would read a help as well.
+  func wholeText(_ text: String) -> some View { help(text).accessibilityHint("") }
+}
+
 /// A button whose words grow with the text size, which the system's own on the Mac do not.
 struct DeskButton: ButtonStyle {
   @Environment(\.factoryTheme) private var theme

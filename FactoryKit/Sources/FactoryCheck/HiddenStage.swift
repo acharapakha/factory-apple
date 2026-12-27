@@ -2,12 +2,18 @@
 import AppKit
 import SwiftUI
 
-public struct TextLayoutBox: Sendable, Equatable { public let rect: CGRect; public let isTruncated: Bool }
+public struct TextLayoutBox: Sendable, Equatable {
+  public let rect: CGRect; public let isTruncated: Bool
+  /// All of it, also what was cut. Nil when the system didn't say.
+  public let text: String?
+}
 
 public struct StageNode: @unchecked Sendable {
   public let id, name, placeholder, value, help, role: String
   public let frame, scrollBounds: CGRect?
   public let scrolls, enabled: Bool
+  /// It has no name of its own, so its placeholder is read as one.
+  let isNamedByPlaceholder: Bool
   public let depth: Int
   let element: NSObject
   static let interactiveRoles: Set<String> = [
@@ -19,7 +25,7 @@ public struct StageNode: @unchecked Sendable {
   var isBlank: Bool { (name + value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   /// Whether `text` is what it shows or says, or its identifier. With a `*` at its end, `text` is only how that begins.
   public func says(_ text: String) -> Bool {
-    [id, name, value].contains { text.hasSuffix("*") ? $0.hasPrefix(text.dropLast()) : $0 == text }
+    !text.isEmpty && [id, name, value].contains { text.hasSuffix("*") ? $0.hasPrefix(text.dropLast()) : $0 == text }
   }
   public var tag: String { !id.isEmpty ? id : (!isBlank ? "\(role)(\(name.isEmpty ? value : name))" : (role.isEmpty ? "unknown" : role)) }
 }
@@ -51,12 +57,21 @@ private struct StageRoot<Content: View>: View {
             let b = e.layout.reduce(CGRect.null) { acc, line in
               acc.union(line.reduce(line.typographicBounds.rect) { $0.union($1.typographicBounds.rect) })
             }
-            return TextLayoutBox(rect: b.offsetBy(dx: o.x, dy: o.y), isTruncated: e.layout.isTruncated)
+            let isTruncated = e.layout.isTruncated
+            return TextLayoutBox(rect: b.offsetBy(dx: o.x, dy: o.y), isTruncated: isTruncated, text: isTruncated ? wholeText(of: e.layout) : nil)
           }
           Color.clear.onAppear { layouts.boxes = boxes }.onChange(of: boxes) { _, next in layouts.boxes = next }
         }
       }
   }
+}
+
+/// A layout has no words, only the system's own line in it does. It holds what was cut, too.
+private func wholeText(of layout: Text.Layout) -> String? {
+  func line(in value: Any, _ depth: Int) -> NSTextLineFragment? {
+    (value as? NSTextLineFragment) ?? (depth == 0 ? nil : Mirror(reflecting: value).children.lazy.compactMap { line(in: $0.value, depth - 1) }.first)
+  }
+  return layout.first.flatMap { line(in: $0, 4) }?.attributedString.string
 }
 
 /// Offscreen macOS stage hosting one persistent SwiftUI controller inside an unshown window.
@@ -151,12 +166,14 @@ public final class HiddenStage {
     }
 
     func visit(_ obj: AnyObject, _ depth: Int, _ scrolls: Bool, _ scrollBounds: CGRect?) {
-      guard let e = obj as? NSObject, seen.insert(ObjectIdentifier(e)).inserted, depth < 80 else { return }
+      // A sidebar that is folded away keeps its views.
+      guard let e = obj as? NSObject, (e as? NSView)?.isHidden != true, seen.insert(ObjectIdentifier(e)).inserted, depth < 80 else { return }
       let cv = (e as? NSCell)?.controlView
       func inh(_ sel: String) -> String { let own = str(e, sel); return own.isEmpty ? (cv.map { str($0, sel) } ?? "") : own }
       let role = str(e, "accessibilityRole"), ph = str(e, "accessibilityPlaceholderValue")
       let titleUI = (ask(e, "accessibilityTitleUIElement") as? NSObject).map { let v = str($0, "accessibilityValue"); return v.isEmpty ? str($0, "accessibilityLabel") : v } ?? ""
-      let name = [inh("accessibilityLabel"), inh("accessibilityTitle"), titleUI, (role == "AXTextField" || role == "AXTextArea") ? ph : ""].first { !$0.isEmpty } ?? ""
+      let own = [inh("accessibilityLabel"), inh("accessibilityTitle"), titleUI].first { !$0.isEmpty }
+      let name = own ?? (role == "AXTextField" || role == "AXTextArea" ? ph : "")
       let frame = rect(e)
       var kids = ask(e, "accessibilityChildren") as? [AnyObject] ?? []
       // A list tells of its rows only by way of the views in them.
@@ -166,7 +183,8 @@ public final class HiddenStage {
         out.append(StageNode(
           id: inh("accessibilityIdentifier"), name: name, placeholder: ph, value: str(e, "accessibilityValue"),
           help: inh("accessibilityHelp"), role: role, frame: frame, scrollBounds: scrollBounds,
-          scrolls: scrolls, enabled: bool(e, "isAccessibilityEnabled") ?? true, depth: depth, element: e
+          scrolls: scrolls, enabled: bool(e, "isAccessibilityEnabled") ?? true,
+          isNamedByPlaceholder: own == nil && !ph.isEmpty, depth: depth, element: e
         ))
       }
       // The parts of a scroll bar are the system's, without names, and gone when nobody scrolls.
@@ -177,9 +195,30 @@ public final class HiddenStage {
     return out
   }
 
+  /// What the pointer would show there. It is asked for, because accessibility doesn't tell of a help that only it has.
+  func toolTip(at point: CGPoint) -> String {
+    guard let root = host.contentView else { return "" }
+    let ask = NSSelectorFromString("dynamicToolTipStringAtPoint:trackingRect:"), manager = NSSelectorFromString("_dynamicToolTipManager")
+    func find(_ view: NSView) -> String {
+      guard !view.isHidden else { return "" }
+      for sub in view.subviews.reversed() { let found = find(sub); if !found.isEmpty { return found } }
+      let own = view.convert(point, from: root)
+      guard view.bounds.contains(own), view.responds(to: manager), let tips = view.perform(manager)?.takeUnretainedValue() as? NSObject,
+        let m = class_getInstanceMethod(object_getClass(tips), ask) else { return "" }
+      typealias Call = @convention(c) (NSObject, Selector, CGPoint, UnsafeMutablePointer<CGRect>) -> Unmanaged<AnyObject>?
+      var area = CGRect.zero
+      let tip = unsafeBitCast(method_getImplementation(m), to: Call.self)(tips, ask, own, &area)?.takeUnretainedValue()
+      return (tip as? String) ?? (tip as? NSAttributedString)?.string ?? ""
+    }
+    return find(root)
+  }
+
   /// By its identifier or its name.
   public func press(id: String) throws {
     guard let node = nodes().first(where: { $0.says(id) && $0.isInteractive }) else { throw StageError.failed("Control not found: \(id)") }
+    try press(node, id)
+  }
+  private func press(_ node: StageNode, _ id: String) throws {
     guard node.enabled else { throw StageError.failed("Control disabled: \(id)") }
     let s = NSSelectorFromString("accessibilityPerformPress")
     guard node.element.responds(to: s), let m = class_getInstanceMethod(object_getClass(node.element), s) else { throw StageError.failed("Cannot press: \(id)") }
@@ -189,7 +228,7 @@ public final class HiddenStage {
   }
 
   public func type(_ text: String, into id: String) throws {
-    guard let node = nodes().first(where: { $0.id == id && $0.isInteractive }) else { throw StageError.failed("Field not found: \(id)") }
+    guard let node = nodes().first(where: { $0.says(id) && $0.isInteractive }) else { throw StageError.failed("Field not found: \(id)") }
     guard let field = (node.element as? NSTextField) ?? ((node.element as? NSCell)?.controlView as? NSTextField) else { throw StageError.failed("Not a field: \(id)") }
     host.makeFirstResponder(field); settle(0.05)
     guard let editor = host.firstResponder as? NSTextView else { throw StageError.failed("Field did not focus: \(id)") }
@@ -201,7 +240,7 @@ public final class HiddenStage {
     guard let start = all.firstIndex(where: { $0.id == id }) else { throw StageError.failed("Choice container not found: \(id)") }
     var cursor = start + 1
     while cursor < all.count && all[cursor].depth > all[start].depth {
-      if all[cursor].isInteractive && (all[cursor].name == option || all[cursor].value == option) { try press(id: all[cursor].id); return }
+      if all[cursor].isInteractive && (all[cursor].name == option || all[cursor].value == option) { return try press(all[cursor], option) }
       cursor += 1
     }
     throw StageError.failed("Option '\(option)' not found inside '\(id)'")
