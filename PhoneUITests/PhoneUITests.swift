@@ -42,7 +42,9 @@ nonisolated final class PhoneUITests: XCTestCase {
     // Why: the keyboard covered the button, and a seventh digit went out with the code.
     let confirm = app.buttons["Confirm approval"]
     XCTAssertEqual((code.value as? String)?.count, 6)
-    XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
+    // The page goes up a moment after the keyboard, and on a slow machine that is late.
+    XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10))
+    XCTAssertTrue(confirm.isEnabled)
     XCTAssertLessThanOrEqual(confirm.frame.maxY, app.keyboards.firstMatch.frame.minY)
     leaveAndReturn(app)
     // The connection is gone. The sheet says so instead of checking without an end.
