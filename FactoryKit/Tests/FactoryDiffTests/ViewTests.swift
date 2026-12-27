@@ -4,6 +4,12 @@ import Testing
 
 @testable import FactoryDiff
 
+#if !canImport(AppKit)
+  /// These tests run without an app, so there is no scene to put a window in.
+  @diagnose(DeprecatedDeclaration, as: ignored, reason: "Every other way to make a window needs a scene.")
+  @MainActor private func windowWithoutScene(_ frame: CGRect) -> UIWindow { UIWindow(frame: frame) }
+#endif
+
 /// The list in a window, as the app has it.
 @MainActor
 private final class Screen {
@@ -27,7 +33,7 @@ private final class Screen {
       window.contentView = NSView(frame: frame)
       window.contentView?.addSubview(list)
     #else
-      window = UIWindow(frame: frame)
+      window = windowWithoutScene(frame)
       window.isHidden = false
       window.addSubview(list)
     #endif
@@ -472,7 +478,7 @@ extension DiffRowView {
     func show(_ next: DiffView) { host.rootView = next }
     let root = host as NSView
   #else
-    let host = UIHostingController(rootView: view("first")), window = UIWindow(frame: frame)
+    let host = UIHostingController(rootView: view("first")), window = windowWithoutScene(frame)
     window.rootViewController = host
     window.isHidden = false
     func settle() { host.view.setNeedsLayout(); host.view.layoutIfNeeded() }
