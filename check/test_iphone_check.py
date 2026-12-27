@@ -99,6 +99,10 @@ class RunnerTests(unittest.TestCase):
         # What was skipped elsewhere is no matter, but the checks of the app must be there.
         self.check_run("app", passes=True, arguments=["app", "--verify", "bundle"])
         self.assertIn("Missing tests", self.check_run("missing", arguments=["app", "--verify", "bundle"]))
+        # CI divides the checks between two runs. Each answers for its own.
+        verify = ["app", "--verify", "bundle"]
+        self.assertIn("Missing tests: ['testCode']", self.check_run("missing", arguments=[*verify, "--only", "Code"]))
+        self.assertNotIn("testCode", self.check_run("missing", arguments=[*verify, "--without", "Code"]))
 
 
 if __name__ == "__main__":

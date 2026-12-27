@@ -815,20 +815,89 @@ private final class Gate: Sendable {
   let devices = try (0...ProcessInfo.processInfo.activeProcessorCount).map { _ in try Device() }
   defer { devices.forEach { $0.clear() } }
   let pauses = devices.map { _ in Pause() }
-  var entering: [Task<Void, Never>] = []
+  var sessions: [FactorySession] = []
   for (device, pause) in zip(devices, pauses) {
-    let session = await device.start()
+    sessions.append(await device.start())
     device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
-    entering.append(Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") })
   }
-  // Waits on the main thread alone. It is not one of those that are shared, so this test goes on in any case.
-  func areAllWaiting() -> Bool { pauses.allSatisfy { $0.isReached.withLock { $0 } } }
-  for _ in 0..<400 where !areAllWaiting() {
-    await withCheckedContinuation { next in DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { next.resume() } }
+  // They end in any case, also when no task can go on.
+  DispatchQueue.global().asyncAfter(deadline: .now() + 20) { for pause in pauses { pause.goOn.signal() } }
+  // Waits on the main thread alone, which is not one of those that are shared.
+  func wait(until isSo: () -> Bool) async {
+    for _ in 0..<1000 where !isSo() {
+      await withCheckedContinuation { next in DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { next.resume() } }
+    }
   }
-  #expect(areAllWaiting())
+  let entering = sessions.map { session in
+    Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  }
+  await wait { pauses.allSatisfy { $0.isReached.withLock { $0 } } }
+  #expect(pauses.allSatisfy { $0.isReached.withLock { $0 } })
+  let other = Pause()
+  Task.detached { other.isReached.withLock { $0 = true } }
+  await wait { other.isReached.withLock { $0 } }
+  #expect(other.isReached.withLock { $0 } && devices.allSatisfy { $0.logins.kept.withLock { $0.isEmpty } })
   for pause in pauses { pause.goOn.signal() }
   for task in entering { await task.value }
+}
+
+/// Why: a Keychain that never answered left a page that only said that it was busy. What it was asked still comes to pass,
+/// so a sign-out has to come after it, or the login is back.
+@MainActor @Test(.timeLimit(.minutes(1))) func aKeychainThatDoesNotAnswerIsNamed() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = FactorySession(
+    logins: device.logins, settings: device.settings, folder: device.folder, patience: .milliseconds(50))
+  let pause = Pause()
+  device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  await until { session.isKeptWaiting }
+  let removals = Mutex(0)
+  device.logins.removing.withLock { $0 = { removals.withLock { $0 += 1 } } }
+  let leaving = Task { await session.signOut() }
+  await until { if case .leaving(failed: false) = session.state { true } else { false } }
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(session.isKeptWaiting && removals.withLock { $0 } == 0)
+  pause.goOn.signal()
+  await entering.value
+  #expect(await leaving.value)
+  #expect(!session.isKeptWaiting && isSignedOut(session, device))
+}
+
+/// Why: the new login opened the screens while the old one at the same address could not be removed. The next start then
+/// opened with the old one, for somebody else. And trying again took notes along that keep a request from going out twice.
+@MainActor @Test(.timeLimit(.minutes(1))) func nobodyGetsInWhileTheLoginBeforeStays() async throws {
+  let gate = Gate()
+  gate.set { $0.people["bobs"] = "bob" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let notes = device.notes
+  let pause = Pause()
+  device.logins.refuses.withLock { $0 = true }
+  device.logins.keepsForever.withLock { $0 = true }
+  device.logins.removing.withLock { $0 = { pause.wait() } }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "bobs") }
+  await until { pause.isReached.withLock { $0 } }
+  // The app ends here, while the Keychain doesn't answer, and starts again.
+  device.logins.removing.withLock { $0 = nil }
+  let next = await device.start()
+  #expect(saysNotRemoved(next))
+  pause.goOn.signal()
+  await entering.value
+  #expect(saysNotRemoved(session))
+  device.logins.keepsForever.withLock { $0 = false }
+  await next.removeAgain()
+  if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+  #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
+  let other = try await gate.serve()
+  await next.signIn(address: other.address.absoluteString, login: "made-up-1")
+  #expect(next.address == other.address.absoluteString && device.notes == notes)
 }
 
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.
@@ -842,7 +911,7 @@ private final class Gate: Sendable {
   let folder = try #require(device.notes.first).deletingLastPathComponent().path()
   try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
   #expect(await !session.signOut())
-  #expect(saysNotRemoved(session))
+  #expect(saysNotRemoved(session) && session.stuckNotes == device.folder)
   try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
 }
 
@@ -1086,6 +1155,39 @@ func theLastOfTwoSignInsIsKept(thenSignsOut: Bool) async throws {
   await entering.value
 }
 
+/// Why: an app that ended before the new login was written opened with the one before, for somebody else. A sign-out in
+/// that time took notes of the new one along, which keep a request from going out twice.
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func aLoginThatIsBeingReplacedIsNotUsed(signsOut: Bool) async throws {
+  let gate = Gate()
+  gate.set { $0.people["bobs"] = "bob" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  _ = try? await source(session)?.send(FactoryCommand(start))
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let notes = device.notes
+  let pause = Pause()
+  device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
+  device.logins.refuses.withLock { $0 = true }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "bobs") }
+  await until { pause.isReached.withLock { $0 } }
+  if signsOut {
+    let leaving = Task { await session.signOut() }
+    await until { if case .leaving(failed: false) = session.state { true } else { false } }
+    pause.goOn.signal()
+    #expect(await leaving.value)
+  } else {
+    let next = await device.start()
+    if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+    pause.goOn.signal()
+  }
+  await entering.value
+  #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
+}
+
 /// Why: only one address is known, so the login for the one before stayed on the device for good.
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherFactoryTakesThePlaceOfTheFirst() async throws {
   let (gate, other) = (Gate(), Gate())
@@ -1305,6 +1407,9 @@ private final class EndingLogins: LoginStore {
     let next = try Device(folder: URL(filePath: #require(all[2] as? String), directoryHint: .isDirectory))
     defer { next.clear() }
     for (key, value) in try #require(all[0] as? [String: Any]) { next.settings.set(value, forKey: key) }
+    // Else a later removal takes notes along whose login was already being replaced.
+    let marks = ["factoryLoginToKeep", "factoryNotesOf"].compactMap(next.settings.string)
+    #expect(marks.count < 2, "point \(point)")
     for login in try #require(all[1] as? [[String]]) {
       let address = try #require(URL(string: login[0]))
       next.logins.kept.withLock { $0[address] = login[1] }
@@ -1312,7 +1417,8 @@ private final class EndingLogins: LoginStore {
     let after = await next.start()
     await until { if case .leaving(failed: false) = after.state { false } else { true } }
     if case .signedOut = after.state {
-      #expect(next.notes.isEmpty && next.logins.kept.withLock { $0.isEmpty }, "point \(point)")
+      // A sign-in that was cut off has an address and leaves the notes of the login before, which can still be asked about.
+      #expect((next.notes.isEmpty || !after.address.isEmpty) && next.logins.kept.withLock { $0.isEmpty }, "point \(point)")
     } else {
       #expect(source(after) != nil, "point \(point): \(after.state)")
       #expect(next.logins.kept.withLock { $0.keys.map(\.absoluteString) } == [after.address], "point \(point)")

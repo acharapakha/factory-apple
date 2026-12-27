@@ -454,7 +454,8 @@
     }
 
     @Test func aLostCommandIsSentOnceAndSettledWhileItsPageIsClosed() async throws {
-      let desk = await made(.answerLost, pace: 0.1)
+      // The answer stays lost for ten seconds. After one, a slow machine had not looked yet.
+      let desk = await made(.answerLost, pace: 1)
       let place = try first(desk, .cancel)
       desk.open(place)
       try await say(.cancel, about: place, at: desk)
