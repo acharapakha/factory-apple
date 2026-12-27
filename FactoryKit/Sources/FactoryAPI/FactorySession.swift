@@ -5,13 +5,15 @@ import Observation
 /// Which factory this app is signed in to, from its start to a source that the screens can use. There is one for the
 /// whole app, shared by all windows: it owns the login and the commands of which no end is known.
 ///
-/// What this device stores is in one of three conditions:
+/// What this device stores is in one of four conditions:
 /// - Nothing: no address.
 /// - Signed in: an address and whose notes there are, written before the login. The login itself can be missing or still
 ///   be the one before, when the app ended in between. The next start then goes by the login that it finds.
+/// - Outdated: the Keychain took neither the new login nor gave back the one before at the same address. A mark says so
+///   before that is tried. The old login is never used then, nobody gets in until it is gone, and all notes stay.
 /// - Leaving: a mark is set as well. It is set before anything goes, and it goes last. The only way out is to remove all.
 ///
-/// Only `keep` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
+/// Only `keep`, `removeOutdated` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
 @MainActor @Observable
 public final class FactorySession {
   public enum State: Sendable {
@@ -61,6 +63,8 @@ public final class FactorySession {
   /// The Keychain or the files have not answered for a while. What was asked of them can't be taken back and still comes to
   /// pass, so everything after it waits, and goes on by itself with the answer.
   public private(set) var isKeptWaiting = false
+  /// The folder with the notes that could not be removed, when the login itself is gone.
+  public private(set) var stuckNotes: URL?
   /// Of the login that this device keeps or has kept. Empty when nothing of a login is left.
   public private(set) var address: String { didSet { settings.set(address, forKey: Self.addressKey) } }
 
@@ -83,10 +87,15 @@ public final class FactorySession {
   @ObservationIgnored private var turn = 0
   private static let (addressKey, projectKey) = ("factoryAddress", "factoryProject")
   private static let (whoseKey, leavingKey) = ("factoryNotesOf", "factoryLeaving")
+  private static let outdatedKey = "factoryLoginOutdated"
   /// The mark of the present login in its notes. Those of anybody else are never removed.
   private var whose: String? {
     get { settings.string(forKey: Self.whoseKey) }
     set { settings.set(newValue, forKey: Self.whoseKey) }
+  }
+  private var isOutdated: Bool {
+    get { settings.bool(forKey: Self.outdatedKey) }
+    set { settings.set(newValue, forKey: Self.outdatedKey) }
   }
   private var isLeaving: Bool {
     get { settings.bool(forKey: Self.leavingKey) }
@@ -216,6 +225,16 @@ public final class FactorySession {
     return isOut
   }
 
+  /// After a removal that failed. Only a sign-out takes the notes along.
+  public func removeAgain() async {
+    if isLeaving {
+      _ = await signOut()
+    } else {
+      leave(.opening)
+      await open()
+    }
+  }
+
   private func inOrder<Value: Sendable>(_ step: @escaping @MainActor () async -> Value) async -> Value {
     let task = Task { [last] in
       await last?.value
@@ -241,26 +260,33 @@ public final class FactorySession {
     settings.removeObject(forKey: Self.projectKey)
     let isKept = await isWritten(login, for: address)
     // The one before would else come back at the next start. As long as it can't be removed, nobody gets in.
-    if !isKept {
-      do { try await forget(address) } catch {
-        isLeaving = true
-        if turn == mine { leave(.leaving(failed: true)) }
-        return false
-      }
+    isOutdated = !isKept
+    if !isKept, await !removeOutdated() {
+      if turn == mine { leave(.leaving(failed: true)) }
+      return false
     }
     (keepsLogin, held, passedUnclear) = (isKept, isKept ? nil : (login, address), false)
+    return true
+  }
+  private func removeOutdated() async -> Bool {
+    held = nil
+    do { if let address = Self.address(address) { try await forget(address) } } catch { return false }
+    isOutdated = false
     return true
   }
   /// It can begin anew wherever it was cut off. What was sent before has no way to write a note any more.
   private func remove() async -> Bool {
     isLeaving = true
-    held = nil
+    (held, stuckNotes) = (nil, nil)
     do {
       if let address = Self.address(address) { try await forget(address) }
-      if let whose { try await clean(whose) }
     } catch { return false }
+    do { if let whose { try await clean(whose) } } catch {
+      stuckNotes = folder
+      return false
+    }
     address = ""
-    for key in [Self.projectKey, Self.whoseKey, Self.leavingKey] { settings.removeObject(forKey: key) }
+    for key in [Self.projectKey, Self.whoseKey, Self.outdatedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
@@ -310,6 +336,11 @@ public final class FactorySession {
     leave(state)
     let mine = turn
     guard let address = Self.address(address) else { return state = .signedOut(nil) }
+    if isOutdated {
+      let isGone = await inOrder { await self.removeOutdated() }
+      guard turn == mine else { return }
+      guard isGone else { return state = .leaving(failed: true) }
+    }
     let login: String?
     do {
       login = try await held?.address == address ? held?.login : inOrder { await self.kept(for: address) }.get()

@@ -68,7 +68,7 @@ public struct FactoryGate<Screens: View>: View {
     Notice(
       title: "This device doesn't answer",
       message:
-        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. If this stays, restart the device. A sign-out that has begun is finished at the next start."
+        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. If this stays, restart the device. The next start tries again. \(lastWay)"
     ) {
       if case .leaving = session.state {} else { SignOutButton() }
     }
@@ -77,9 +77,15 @@ public struct FactoryGate<Screens: View>: View {
   #if os(iOS)
     // The iPhone shows nobody its Keychain. Without the app's settings the login is not looked for any more.
     private var lastWay: String { "If it still stays, delete this app and install it again." }
+    private func notesStay(_: URL) -> String {
+      "The login is gone, but notes of its requests are still on this device. Unlock the device and try again. If they still stay, delete this app and install it again."
+    }
   #else
     private var lastWay: String {
       "If it still stays, open the app Keychain Access and delete \(Bundle.main.bundleIdentifier ?? "the entry of this app") under iCloud or Local Items."
+    }
+    private func notesStay(_ folder: URL) -> String {
+      "The login is gone, but notes of its requests are still on this Mac. Allow yourself in the Finder to read and write the folder \(folder.path(percentEncoded: false)) and all in it, then try again."
     }
   #endif
   @ViewBuilder private var statePage: some View {
@@ -90,10 +96,10 @@ public struct FactoryGate<Screens: View>: View {
     case .leaving(failed: true):
       Notice(
         title: "Not everything could be removed",
-        message:
-          "The login or notes of its requests are still on this device. Unlock the device and try again. If that doesn't help, restart it. \(lastWay) End the login in the terminal with login revoke, too. Then nobody can use what is left of it."
+        message: session.stuckNotes.map(notesStay)
+          ?? "The login is still on this device. Unlock the device and try again. If that doesn't help, restart it. \(lastWay) End the login in the terminal with login revoke, too. Then nobody can use what is left of it."
       ) {
-        Button("Try again") { Task { _ = await session.signOut() } }
+        Button("Try again") { Task { await session.removeAgain() } }
       }
     case .waiting(let problem):
       Notice(title: "No answer", message: problem.text) { SignOutButton() }

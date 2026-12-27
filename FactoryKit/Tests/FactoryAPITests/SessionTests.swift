@@ -866,24 +866,35 @@ private final class Gate: Sendable {
 }
 
 /// Why: the new login opened the screens while the old one at the same address could not be removed. The next start then
-/// opened with the old one, for somebody else.
-@MainActor @Test func nobodyGetsInWhileTheLoginBeforeStays() async throws {
+/// opened with the old one, for somebody else. And trying again took notes along that keep a request from going out twice.
+@MainActor @Test(.timeLimit(.minutes(1))) func nobodyGetsInWhileTheLoginBeforeStays() async throws {
   let gate = Gate()
   gate.set { $0.people["bobs"] = "bob" }
   let server = try await gate.serve()
   let device = try Device()
   defer { device.clear() }
   let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  _ = try? await source(session)?.send(FactoryCommand(start))
   await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let notes = device.notes
+  let pause = Pause()
   device.logins.refuses.withLock { $0 = true }
   device.logins.keepsForever.withLock { $0 = true }
-  await session.signIn(address: server.address.absoluteString, login: "bobs")
-  #expect(saysNotRemoved(session))
+  device.logins.removing.withLock { $0 = { pause.wait() } }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "bobs") }
+  await until { pause.isReached.withLock { $0 } }
+  // The app ends here, while the Keychain doesn't answer, and starts again.
+  device.logins.removing.withLock { $0 = nil }
   let next = await device.start()
-  await until { saysNotRemoved(next) }
+  #expect(saysNotRemoved(next))
+  pause.goOn.signal()
+  await entering.value
+  #expect(saysNotRemoved(session))
   device.logins.keepsForever.withLock { $0 = false }
-  #expect(await next.signOut())
-  #expect(isSignedOut(next, device))
+  await next.removeAgain()
+  if case .signedOut(nil) = next.state {} else { Issue.record("\(next.state)") }
+  #expect(device.logins.kept.withLock { $0.isEmpty } && notes.count == 1 && device.notes == notes)
 }
 
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.
@@ -897,7 +908,7 @@ private final class Gate: Sendable {
   let folder = try #require(device.notes.first).deletingLastPathComponent().path()
   try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
   #expect(await !session.signOut())
-  #expect(saysNotRemoved(session))
+  #expect(saysNotRemoved(session) && session.stuckNotes == device.folder)
   try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
 }
 
