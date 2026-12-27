@@ -116,7 +116,7 @@ actor HTTPProjects: ProjectsSource {
 extension ProjectRow {
   fileprivate init(_ row: Wire.InstanceProjects.Project, id: String, isControlled: Bool) {
     self.init(
-      id: id, name: row.name, project: row.projectId, revision: isControlled ? row.revision : nil,
+      id: id, name: row.name, project: row.projectId, revision: row.revision, isControlled: isControlled,
       request: row.requestId.flatMap(UUID.init), changeOf: row.changeOf, repository: row.repository, team: row.linearTeam,
       state: Open(row.state.word), since: row.since,
       problem: row.problem.map { problem in

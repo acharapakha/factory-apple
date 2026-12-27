@@ -13,7 +13,8 @@ public enum ProjectAddition: Hashable, Sendable {
   case taken(ProjectRequest)
 
   public enum Event: Hashable, Sendable {
-    case send(ProjectRequest)
+    /// A repeat is one whose earlier answer was lost, also when the owner had left it at that.
+    case send(ProjectRequest, isRepeat: Bool)
     case answered(ProjectRequest.ID, ProjectAnswer)
     case lost(ProjectRequest.ID)
     /// The owner has seen it, or leaves it at that.
@@ -22,8 +23,9 @@ public enum ProjectAddition: Hashable, Sendable {
   @discardableResult
   public mutating func apply(_ event: Event) -> Bool {
     switch (self, event) {
-    case (.none, .send(let request)), (.refused, .send(let request)): self = .sending(request, isRepeat: false)
-    case (.unknown(let request, _), .send(let again)) where again == request: self = .sending(request, isRepeat: true)
+    case (.none, .send(let request, let isRepeat)), (.refused, .send(let request, let isRepeat)):
+      self = .sending(request, isRepeat: isRepeat)
+    case (.unknown(let request, _), .send(let again, _)) where again == request: self = .sending(request, isRepeat: true)
     case (.sending(let request, _), .answered(let id, .done)) where id == request.id,
       (.unknown(let request, _), .answered(let id, .done)) where id == request.id:
       self = .taken(request)
@@ -97,7 +99,7 @@ public final class ProjectsController {
     didSet { if form != oldValue, case .refused = addition { addition.apply(.close) } }
   }
   public private(set) var addition = ProjectAddition.none
-  /// What was sent and what the factory isn't known to have. The same content is never sent under a second ID.
+  /// The requests whose answers were lost, until the factory is known to have them or not. The same content is never sent under a second ID.
   @ObservationIgnored private var unanswered: [ProjectRequest] = []
   public private(set) var control = ProjectControlState.none
   @ObservationIgnored private let source: any ProjectsSource
@@ -133,25 +135,25 @@ public final class ProjectsController {
     await send(request)
   }
   private func send(_ request: ProjectRequest) async {
-    guard addition.apply(.send(request)) else { return }
-    if !unanswered.contains(request) { unanswered.append(request) }
+    guard addition.apply(.send(request, isRepeat: unanswered.contains(request))) else { return }
     do throws(AnswerLost) {
       let answer = try await source.add(request)
-      // The factory knows this ID with other details.
-      if answer == .refused(.refused(code: "IDEMPOTENCY_CONFLICT")) { unanswered.removeAll { $0 == request } }
       end(request, answer)
       if answer == .done { await list.refresh() }
     } catch {
       // A question from before could not have it.
       if list.isAsking { await list.refresh() }
       await list.refresh()
-      if listed(request) == nil { addition.apply(.lost(request.id)) } else { end(request, .done) }
+      if listed(request) != nil { return end(request, .done) }
+      addition.apply(.lost(request.id))
+      if !unanswered.contains(request) { unanswered.append(request) }
     }
   }
   private func end(_ request: ProjectRequest, _ answer: ProjectAnswer) {
-    guard addition.apply(.answered(request.id, answer)), answer == .done else { return }
+    guard addition.apply(.answered(request.id, answer)) else { return }
+    if case .unknown = addition { return }
     unanswered.removeAll { $0 == request }
-    form = ProjectForm()
+    if answer == .done { form = ProjectForm() }
   }
   private func listed(_ request: ProjectRequest) -> ProjectRow? {
     list.state.isFresh ? list.state.value?.rows.first { $0.request == request.id } : nil

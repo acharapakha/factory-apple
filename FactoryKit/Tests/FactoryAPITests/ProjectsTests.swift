@@ -136,7 +136,10 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
   }
   let server = try await hall.serve()
   let source = try await connect(server)
-  #expect(try await source.projects().rows.map(\.offer) == [.stop, nil, nil])
+  let rows = try await source.projects().rows
+  #expect(rows.map(\.offer) == [.stop, nil, nil])
+  // That nobody could say what the third one offers is no sign of an older factory.
+  #expect(rows.map(\.revision) == ["3", "3", "3"])
   hall.set { $0.offers["proj-3"] = ["GetCommand", "ControlProjectLifecycle"] }
   #expect(try await source.projects().rows.map(\.offer) == [.stop, nil, .stop])
   let asked = server.questions.count

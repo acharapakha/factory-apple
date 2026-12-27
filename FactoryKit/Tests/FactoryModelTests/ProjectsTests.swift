@@ -202,6 +202,25 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
   if case .refused = other.addition {} else { Issue.record("\(other.addition)") }
 }
 
+@MainActor @Test func aRepeatAfterTheOwnerLeftItStaysUnknownToo() async throws {
+  let script = Script([nil, .refused(.notSent(.offline))])
+  let page = await scripted(script)
+  await page.add()
+  page.closeAddition()
+  await page.add()
+  let sent = await script.sent
+  #expect(sent.count == 2 && sent[0] == sent[1] && page.addition == .unknown(sent[0], .notSent(.offline)))
+  await script.show([Script.row(sent[0], .checking)])
+  let running = Task { await page.run() }
+  await until { page.addition == .taken(sent[0]) }
+  running.cancel()
+
+  // A first attempt that never left the device is simply not done.
+  let first = await scripted(Script([.refused(.notSent(.offline))]))
+  await first.add()
+  if case .refused = first.addition {} else { Issue.record("\(first.addition)") }
+}
+
 @MainActor @Test func aRepeatWaitsForAFactoryThatTakesRequests() async throws {
   let script = Script()
   let page = await scripted(script)

@@ -31,8 +31,10 @@ public struct ProjectRow: Identifiable, Hashable, Sendable {
   public let name: String
   /// Nil until the factory has made the project.
   public let project: String?
-  /// What a stop or a start has seen. Nil when neither is possible now.
+  /// What a stop or a start has seen. Nil from a factory that is older than both.
   public let revision: String?
+  /// Whether the project is known to offer a stop and a start to this login.
+  public let isControlled: Bool
   /// Only for the login that has asked.
   public let request: UUID?
   /// The project that a request wants to change. This alone tells a change from an addition.
@@ -44,13 +46,14 @@ public struct ProjectRow: Identifiable, Hashable, Sendable {
   public let problem: Problem?
 
   public init(
-    id: String, name: String, project: String? = nil, revision: String? = nil, request: UUID? = nil,
+    id: String, name: String, project: String? = nil, revision: String? = nil, isControlled: Bool = true,
+    request: UUID? = nil,
     changeOf: String? = nil, repository: String? = nil, team: String? = nil, state: Open<State>, since: Date? = nil,
     problem: Problem? = nil
   ) {
     (self.id, self.name, self.project, self.revision, self.request) = (id, name, project, revision, request)
     (self.changeOf, self.repository, self.team, self.state) = (changeOf, repository, team, state)
-    (self.since, self.problem) = (since, problem)
+    (self.since, self.problem, self.isControlled) = (since, problem, isControlled)
   }
 
   /// Whether its board can be opened.
@@ -59,7 +62,7 @@ public struct ProjectRow: Identifiable, Hashable, Sendable {
   }
   /// What can be asked of it now, or nil.
   public var offer: ProjectControl.Action? {
-    guard project != nil, revision != nil else { return nil }
+    guard isControlled, project != nil, revision != nil else { return nil }
     return switch state {
     case .known(.ready), .known(.down): .stop
     case .known(.paused): .start
