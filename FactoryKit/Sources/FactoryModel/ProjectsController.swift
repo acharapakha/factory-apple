@@ -102,6 +102,8 @@ public final class ProjectsController {
   /// The requests whose answers were lost, until the factory is known to have them or not. The same content is never sent under a second ID.
   @ObservationIgnored private var unanswered: [ProjectRequest] = []
   public private(set) var control = ProjectControlState.none
+  /// Whether an app shows the page over its screens.
+  public var isShown = false
   @ObservationIgnored private let source: any ProjectsSource
 
   public init(_ source: any ProjectsSource, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -166,6 +168,8 @@ public final class ProjectsController {
     guard takesRequests, let control = ProjectControl(action, row) else { return }
     self.control.apply(.ask(control))
   }
+  /// What the owner is being asked about.
+  public var asked: ProjectControl? { if case .asking(let control) = control { control } else { nil } }
   public func confirm() async {
     guard case .asking(let control) = control, self.control.apply(.confirm) else { return }
     do throws(AnswerLost) {

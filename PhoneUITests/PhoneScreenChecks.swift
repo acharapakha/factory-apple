@@ -10,6 +10,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor func testRequest() throws { try check("request") }
   @MainActor func testDecision() throws { try check("decision") }
   @MainActor func testSignIn() throws { try check("sign-in") }
+  @MainActor func testProjects() throws { try check("projects") }
   @MainActor func testStart() throws { try check("start") }
   @MainActor func testApproval() throws { try check("approval") }
   @MainActor func testCode() throws { try check("code") }
@@ -47,6 +48,12 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(
       name: "sign-in", arguments: [], taps: [], ready: "Sign in",
       texts: ["Sign in", "Make a login for this device*"], controls: ["Address", "Login", "Sign in"]),
+    Screen(
+      name: "projects", arguments: ["-projects", "everyday"], taps: [], ready: "library-map",
+      texts: ["Projects", "library-map", "Not running", "A change was refused", "Add a project"],
+      controls: [
+        "Close", "Open reading-room", "Start old-catalogue…", "Correct and ask again: handbook", "Repository", "Add project",
+      ]),
     Screen(
       name: "start", arguments: ["-scenario", "nothingOpen", "-open", "ticket:LIB-51"], taps: ["Start LIB-51…", "Read on"],
       ready: "Ticket description",

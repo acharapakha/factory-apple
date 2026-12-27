@@ -360,6 +360,8 @@ private let docs = ProjectForm(repository: "acme/docs", team: "DOC")
     #expect(closed.control == .none)
     #expect(await !page(.older).isOffered)
     #expect(await page(.notOwner).list.state == .failed(.gone))
+    let silent = ProjectRow(id: "a", name: "a", project: "a", state: .known(.ready))
+    #expect(ProjectList(rows: [silent]).hasNoControl && closed.list.state.value?.hasNoControl == false)
     let newer = await page(.newer)
     #expect(try await row("archive", newer).offer == nil)
 

@@ -15,7 +15,7 @@
   /// cut or too pale, and what stands outside the window.
   @Suite(.serialized, .timeLimit(.minutes(2))) struct ScreenChecks {
     enum Shown: String, CaseIterable {
-      case queue, board, item, decision, signIn, start, approval
+      case queue, board, item, decision, signIn, start, approval, projects
 
       /// What it must say and what must be there to use, in every theme and text size.
       var required: (texts: Set<String>, controls: Set<String>) {
@@ -44,6 +44,17 @@
             ], ["Show change", "Item LIB-41", "Approve…", "Reject…", "Leave it"]
           )
         case .signIn: (["Sign in", "Make a login for this device*"], ["Address", "Login", "Sign in"])
+        case .projects:
+          (
+            [
+              "library-map", "Not running", "Stopped", "Archived", "Setting up", "Checking", "Refused", "A change was refused",
+              "Add a project",
+            ],
+            [
+              "Stop library-map…", "Open reading-room", "Start old-catalogue…", "Correct and ask again: handbook", "Repository",
+              "Linear team", "Name (optional)", "Add project",
+            ]
+          )
         case .start:
           (
             [
@@ -65,7 +76,7 @@
     }
     /// The window as it opens, in both text sizes. A long page also stands in one so high that nothing is out of sight.
     private static func windows(_ shown: Shown) -> [(Double, CheckTextSize)] {
-      [(780, .normal), (780, .largest)] + ([.board, .item, .decision].contains(shown) ? [(2_600, .normal)] : [])
+      [(780, .normal), (780, .largest)] + ([.board, .item, .decision, .projects].contains(shown) ? [(2_600, .normal)] : [])
     }
 
     @Test(arguments: Shown.allCases, CheckTheme.allCases) func nothingIsWrong(on shown: Shown, in theme: CheckTheme) async throws
@@ -130,12 +141,17 @@
         defer { running.cancel() }
         return try await stage(FactoryGate(session) { DeskWindow($0) })
       }
+      if shown == .projects {
+        let projects = ProjectsController(StandInProjects(.everyday, pace: 0.01))
+        await projects.list.refresh()
+        return try await stage(ProjectsPage(projects, current: "project-library-map", close: {}) { _ in nil })
+      }
       let scenario: Scenario = shown == .approval ? .code : shown == .start ? .nothingOpen : .everyday
       let desk = Desk(FactoryDesk(StandInSource(scenario, pace: 0.01)))
       await desk.board.refresh()
       await desk.queue.refresh()
       switch shown {
-      case .queue, .signIn: break
+      case .queue, .signIn, .projects: break
       // Without the queue at the side: it is folded away there, but the places of its texts would still be told.
       // The list says the same as the picture, and is there until that is made.
       case .board: return try await stage(BoardPage(desk: desk)) { text == .largest || desk.boardPlace.picture != nil }

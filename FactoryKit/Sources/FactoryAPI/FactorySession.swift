@@ -52,6 +52,8 @@ public final class FactorySession {
   public private(set) var state = State.opening
   /// The page with all projects of the factory. It lives as long as this sign-in, also when no project can be opened.
   public private(set) var projects: ProjectsController?
+  /// The project on the screens.
+  public var openProject: String? { source?.project }
   /// Shown one by one, from the first. Each stays noted until the owner has seen it.
   public private(set) var ends: [End] = []
   /// An end that the owner has read and that this device can't put away now. It stays, and OK can be pressed again.

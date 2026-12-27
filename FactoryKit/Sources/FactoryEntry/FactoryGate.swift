@@ -34,11 +34,28 @@ public struct FactoryGate<Screens: View>: View {
           .factoryTheme(theme)
       }
     }
+    .sheet(isPresented: Binding(get: { session.projects?.isShown == true }, set: { session.projects?.isShown = $0 })) {
+      if let projects = session.projects {
+        projectsPage(projects) { projects.isShown = false }
+          .factoryTheme(theme)
+          #if os(macOS)
+            .frame(minWidth: 560, idealWidth: 720, minHeight: 420, idealHeight: 640)
+          #endif
+      }
+    }
     .environment(session)
     .task(id: phase == .background) { if phase != .background { await session.run() } }
     #if os(iOS)
       .background(PrivacyCover(theme: theme))
     #endif
+  }
+
+  private func projectsPage(_ projects: ProjectsController, close: (() -> Void)?) -> some View {
+    ProjectsPage(projects, current: session.openProject, close: close) { id in
+      do throws(SourceProblem) { try await session.open(project: id) } catch { return error }
+      projects.isShown = false
+      return nil
+    }
   }
 
   @ViewBuilder private var notice: some View {
@@ -105,15 +122,19 @@ public struct FactoryGate<Screens: View>: View {
       }
     case .waiting(let problem):
       Notice(title: "No answer", message: problem.text) { SignOutButton() }
+    case .choosing(let choice) where choice.isEmpty:
+      if let projects = session.projects {
+        VStack(spacing: 0) {
+          projectsPage(projects, close: nil)
+          SignOutButton().buttonStyle(.bordered).controlSize(.large).padding(FactorySpacing.md)
+        }
+      }
     case .choosing(let projects):
-      Notice(
-        title: projects.isEmpty ? "No project yet" : "Choose a project",
-        message: projects.isEmpty ? "Add the first one in the terminal. This app opens it as soon as it is there." : nil,
-        tone: .neutral
-      ) {
+      Notice(title: "Choose a project", message: nil, tone: .neutral) {
         ForEach(projects) { project in
           Button(project.name) { Task { await session.choose(project) } }
         }
+        ProjectsButton()
         SignOutButton()
       }
     case .unsettled(let command, let why):

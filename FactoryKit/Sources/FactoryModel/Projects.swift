@@ -94,6 +94,11 @@ public struct ProjectList: Hashable, Sendable {
     shown = rows.filter { changed($0) == nil }
     refused = Dictionary(grouping: rows.filter { changed($0) != nil }) { $0.changeOf ?? "" }
   }
+  /// A factory that is older than the stop and the start gives no project a revision.
+  public var hasNoControl: Bool {
+    let settled = rows.filter { $0.project != nil && [.known(.ready), .known(.down), .known(.paused)].contains($0.state) }
+    return !settled.isEmpty && settled.allSatisfy { $0.revision == nil }
+  }
   public func refusedChanges(of row: ProjectRow) -> [ProjectRow] { row.project.flatMap { refused[$0] } ?? [] }
 }
 

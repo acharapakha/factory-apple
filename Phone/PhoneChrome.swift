@@ -389,6 +389,7 @@ struct PhoneToolbarControls: ToolbarContent {
         Image(systemName: appearance.themeID == .solarizedDark ? "sun.max" : "moon")
       }
       .accessibilityLabel(appearance.themeID == .solarizedDark ? "Switch to Paper light theme" : "Switch to Solarized Dark theme")
+      ProjectsButton()
       SignOutButton()
     }
   }

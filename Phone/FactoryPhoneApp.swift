@@ -16,6 +16,8 @@ struct FactoryPhoneApp: App {
   #if DEBUG
     /// The made-up factory, only in debug builds when started with `-scenario <name>`.
     @State private var standIn = Scenario.fromLaunch.map { FactoryDesk(StandInSource($0)) }
+    /// Its page with the projects, with `-projects <name>`.
+    @State private var standInProjects = ProjectsScenario.fromLaunch.map { ProjectsController(StandInProjects($0)) }
   #endif
 
   var body: some Scene {
@@ -44,7 +46,13 @@ struct FactoryPhoneApp: App {
 
   @ViewBuilder private var screens: some View {
     #if DEBUG
-      if let standIn { PhoneRootView(desk: standIn, appearance: appearance) } else { real }
+      if let standInProjects {
+        ProjectsPage(standInProjects, current: "project-library-map", close: {}) { _ in nil }
+      } else if let standIn {
+        PhoneRootView(desk: standIn, appearance: appearance)
+      } else {
+        real
+      }
     #else
       real
     #endif
