@@ -128,10 +128,6 @@ jobs:
           XCODE_NOTES: >-
             ^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} xcodebuild\[[0-9]+:[0-9]+\] \[MT\] (IDELaunchParametersSnapshot: (no debugger version|debugger version lookup failed for path '<nil>': noURL)|IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion [0-9A-Z]+>, error = invalidDigitCount\([0-9]+\)\.)$
         timeout-minutes: 15
-      # A check that was skipped or is gone would pass without a word.
-      - if: matrix.checks
-        run: check/iphone-check.py app --verify result.xcresult ${{ matrix.checks }}
-        timeout-minutes: 2
       # For a failure that the log alone doesn't explain, such as an app that couldn't be ended: the pictures and steps of
       # the tests, what the phone's system wrote, and what kept the machine busy. All data in there is made up.
       - name: Keep what the phone did
@@ -140,6 +136,13 @@ jobs:
           { uptime; ps -Aro pcpu,time,comm | head -25; } > machine.txt
           xcrun simctl spawn "$PHONE" log show --style compact --last 15m --predicate \
             'process IN {"SpringBoard", "runningboardd", "launchd_sim", "testmanagerd", "FactoryPhone", "PhoneUITests-Runner"}' > phone.log
+        timeout-minutes: 2
+      # A check that was skipped or is gone would pass without a word. A running phone kept the machine so busy that reading
+      # the result once took longer than two minutes, so it ends first.
+      - if: matrix.checks
+        run: |
+          xcrun simctl shutdown "$PHONE"
+          check/iphone-check.py app --verify result.xcresult ${{ matrix.checks }}
         timeout-minutes: 2
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
