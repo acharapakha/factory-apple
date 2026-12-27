@@ -106,7 +106,11 @@ public struct FactoryGate<Screens: View>: View {
     case .waiting(let problem):
       Notice(title: "No answer", message: problem.text) { SignOutButton() }
     case .choosing(let projects):
-      Notice(title: "Choose a project", message: nil, tone: .neutral) {
+      Notice(
+        title: projects.isEmpty ? "No project yet" : "Choose a project",
+        message: projects.isEmpty ? "Add the first one in the terminal. This app opens it as soon as it is there." : nil,
+        tone: .neutral
+      ) {
         ForEach(projects) { project in
           Button(project.name) { Task { await session.choose(project) } }
         }
