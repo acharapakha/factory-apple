@@ -394,6 +394,62 @@ enum Wire {
     }
   }
 
+  struct InstanceProjects: Decodable, Sendable {
+    let acceptsProjects: Bool
+    let closedBecause: Open<ClosedBecause>?
+    let projects: [Project]
+    enum ClosedBecause: String, Sendable {
+      case maintenance
+      case restartNeeded = "restart_needed"
+      case launcherGone = "launcher_gone"
+    }
+    struct Project: Decodable, Sendable {
+      let name: ProjectName
+      let projectId: ProjectId?
+      let revision: Id?
+      let requestId: String?
+      let changeOf: ProjectId?
+      let repository: ProjectRepository?
+      let linearTeam: ProjectTeamName?
+      let state: InstanceProjectState
+      let since: Instant?
+      let found: Found?
+      let problem: Problem?
+      struct Found: Decodable, Sendable {
+        let repository: ProjectRepository
+        let account: String
+        let baseBranch: GitBranchName
+        let team: ProjectTeamMatch
+        let profile: Id
+        let model: Id
+        let effort: Id
+        let workType: Id
+        let allowedHosts: [String]
+        let skippedPaths: [String]
+      }
+      struct Problem: Decodable, Sendable {
+        let step: Open<Step>
+        let code: ProjectRequestProblemCode
+        let subject: ProjectName?
+        let ticket: String?
+        let matches: [ProjectTeamMatch]?
+        enum Step: String, Sendable {
+          case checking
+          case temporalRoute = "temporal_route"
+          case natsAccount = "nats_account"
+          case storageRoot = "storage_root"
+          case knowledgeIndex = "knowledge_index"
+          case repositoryCopy = "repository_copy"
+          case ticketTracker = "ticket_tracker"
+          case settings
+          case runtimeRelease = "runtime_release"
+          case capacity
+          case access
+        }
+      }
+    }
+  }
+
   struct WorkList: Decodable, Sendable {
     let projectId: ProjectId
     let items: [Item]
@@ -415,6 +471,42 @@ enum Wire {
   struct CancelWork: Codable, Sendable {
     let target: DeskTarget
     let reason: String?
+  }
+
+  enum ProjectLifecycleCommand: Codable, Sendable {
+    case retry(Retry)
+    case suspend
+    case resume
+    case archive(Archive)
+    case other(String)
+    init(from decoder: any Decoder) throws {
+      switch try decoder.variant("variant") {
+      case "retry": self = .retry(try Retry(from: decoder))
+      case "suspend": self = .suspend
+      case "resume": self = .resume
+      case "archive": self = .archive(try Archive(from: decoder))
+      case let value: self = .other(value)
+      }
+    }
+    func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .retry(let value):
+      try encoder.variant("variant", "retry")
+      try value.encode(to: encoder)
+      case .suspend: try encoder.variant("variant", "suspend")
+      case .resume: try encoder.variant("variant", "resume")
+      case .archive(let value):
+      try encoder.variant("variant", "archive")
+      try value.encode(to: encoder)
+      case .other(let value): try encoder.variant("variant", value)
+      }
+    }
+    struct Retry: Codable, Sendable {
+      let provisioningOperationId: Id
+    }
+    struct Archive: Codable, Sendable {
+      let stepUpProof: Id
+    }
   }
 
   struct IssueApprovalChallenge: Codable, Sendable {
@@ -442,6 +534,28 @@ enum Wire {
 
   struct WithdrawApproval: Codable, Sendable {
     let expectedDigest: Digest
+  }
+
+  struct RequestProjectInput: Codable, Sendable {
+    let requestId: String
+    let repository: ProjectRepository
+    let linearTeam: ProjectTeamName
+    let name: ProjectName?
+  }
+
+  struct RequestProjectResult: Decodable, Sendable {
+    let requestId: String
+    let name: ProjectName
+    let state: Open<State>
+    let since: Instant
+    enum State: String, Sendable {
+      case checking
+      case settingUp = "setting_up"
+      case starting
+      case ready
+      case down
+      case refused
+    }
   }
 
   typealias ProjectId = String
@@ -863,6 +977,52 @@ enum Wire {
     case unknown
   }
   typealias RunPhase = Open<RunPhaseValue>
+
+  typealias ProjectRepository = String
+
+  typealias ProjectTeamName = String
+
+  enum InstanceProjectStateValue: String, Sendable {
+    case checking
+    case settingUp = "setting_up"
+    case starting
+    case ready
+    case down
+    case paused
+    case refused
+    case archived
+  }
+  typealias InstanceProjectState = Open<InstanceProjectStateValue>
+
+  typealias GitBranchName = String
+
+  struct ProjectTeamMatch: Decodable, Sendable {
+    let key: String
+    let name: ProjectTeamName
+  }
+
+  enum ProjectRequestProblemCodeValue: String, Sendable {
+    case repositoryNotFound = "repository_not_found"
+    case repositoryEmpty = "repository_empty"
+    case noPushAccess = "no_push_access"
+    case githubLogin = "github_login"
+    case linearLogin = "linear_login"
+    case teamNotFound = "team_not_found"
+    case teamAmbiguous = "team_ambiguous"
+    case teamInUse = "team_in_use"
+    case repositoryInUse = "repository_in_use"
+    case nameInUse = "name_in_use"
+    case tooManyProjects = "too_many_projects"
+    case passthroughOn = "passthrough_on"
+    case projectFilesInvalid = "project_files_invalid"
+    case factoryOutdated = "factory_outdated"
+    case setupFailed = "setup_failed"
+    case databaseUnavailable = "database_unavailable"
+    case ticketOpen = "ticket_open"
+    case projectStopped = "project_stopped"
+    case customProfiles = "custom_profiles"
+  }
+  typealias ProjectRequestProblemCode = Open<ProjectRequestProblemCodeValue>
 
   struct WorkReason: Decodable, Sendable {
     let projectId: ProjectId
@@ -1370,11 +1530,17 @@ extension Wire {
   static func getWorkStatus(projectId: String, id: String) -> Read<WorkStatus> {
     Read(path: "/v1/projects/\(segment(projectId))/work/\(segment(id))", query: [])
   }
+  static func listInstanceProjects() -> Read<InstanceProjects> {
+    Read(path: "/v1/instance/projects", query: [])
+  }
   static func listWork(projectId: String, limit: String? = nil, cursor: String? = nil) -> Read<WorkList> {
     Read(path: "/v1/projects/\(segment(projectId))/work", query: [("limit", limit), ("cursor", cursor)])
   }
   static func cancelWork(projectId: String, id: String, command: UUID, expectedRevision: String, payload: CancelWork) -> Write<CancelWork> {
     Write(operation: "CancelWork", path: "/v1/projects/\(segment(projectId))/work/\(segment(id))/commands/cancel", body: .init(command, "urn:factory:work:CancelWork:1", expectedRevision, payload))
+  }
+  static func controlProjectLifecycle(projectId: String, command: UUID, expectedRevision: String, payload: ProjectLifecycleCommand) -> Write<ProjectLifecycleCommand> {
+    Write(operation: "ControlProjectLifecycle", path: "/v1/projects/\(segment(projectId))/lifecycle", body: .init(command, "urn:factory:projects:ProjectLifecycleCommand:1", expectedRevision, payload))
   }
   static func issueApprovalChallenge(projectId: String, id: String, command: UUID, expectedRevision: String? = nil, payload: IssueApprovalChallenge) -> Write<IssueApprovalChallenge> {
     Write(operation: "IssueApprovalChallenge", path: "/v1/projects/\(segment(projectId))/approvals/\(segment(id))/challenges", body: .init(command, "urn:factory:human-desk:IssueApprovalChallenge:1", expectedRevision, payload))
@@ -1390,5 +1556,8 @@ extension Wire {
   }
   static func withdrawApproval(projectId: String, id: String, command: UUID, expectedRevision: String? = nil, payload: WithdrawApproval) -> Write<WithdrawApproval> {
     Write(operation: "WithdrawApproval", path: "/v1/projects/\(segment(projectId))/approvals/\(segment(id))/withdraw", body: .init(command, "urn:factory:human-desk:WithdrawApproval:1", expectedRevision, payload))
+  }
+  static func requestProject(_ body: RequestProjectInput) -> Ask<RequestProjectInput, RequestProjectResult> {
+    Ask(operation: "RequestProject", path: "/v1/instance/project-requests", body: body)
   }
 }

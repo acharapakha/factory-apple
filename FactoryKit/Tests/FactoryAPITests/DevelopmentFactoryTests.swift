@@ -59,7 +59,7 @@
   }
   private func device(_ login: String, at factory: DevelopmentFactory, _ folder: URL? = nil) async throws -> HTTPSource {
     let transport = try #require(Transport(address: factory.address, logins: FixedLogin(login: login)))
-    let project = try #require(try await HTTPSource.discover(transport).first)
+    let project = try #require(try await HTTPSource.discover(transport).projects.first)
     #expect(project.id == "proj-1")
     let own = URL.temporaryDirectory.appending(path: "commands-\(UUID().uuidString)", directoryHint: .isDirectory)
     return HTTPSource(transport, project, login: login, commandsIn: folder ?? own)

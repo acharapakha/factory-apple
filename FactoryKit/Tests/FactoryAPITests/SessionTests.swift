@@ -511,6 +511,48 @@ private final class Gate: Sendable {
   #expect(posts() == 3)
 }
 
+/// Why: the desk of the project before stays in memory for a while. What it still does or learns belongs to nobody.
+@MainActor @Test func aProjectThatWasLeftSendsAndShowsNothingAnyMore() async throws {
+  let gate = Gate()
+  gate.set { $0.projects = ["proj-1", "proj-2"] }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  device.settings.set("proj-1", forKey: "factoryProject")
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  if case .choosing(let projects) = session.state { await session.choose(projects[0]) }
+  let (before, old) = (try #require(desk(session)), try #require(source(session)))
+  try await session.open(project: "proj-2")
+  #expect(desk(session) != nil && desk(session) !== before)
+  #expect(try await old.send(FactoryCommand(start)) == .refused(.notSaved))
+  await #expect(throws: AnswerLost.self) { try await source(session)?.send(FactoryCommand(start)) }
+  #expect(server.questions.filter { $0.head.hasPrefix("POST") }.map(\.path) == ["/v1/projects/proj-2/intakes"])
+}
+
+@MainActor @Test func aLateQuestionOfAProjectThatWasLeftIsNotShownWhenItIsOpenAgain() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await renewed(gate, device, server)
+  gate.set { $0.projects = ["proj-1", "proj-2"] }
+  let old = try #require(source(session))
+  gate.set { $0.holds = "commands" }
+  let before = server.questions.count
+  let late = Task { try await old.send(FactoryCommand(start)) }
+  await until { server.questions[before...].contains { $0.path.contains("commands") } }
+  try await session.open(project: "proj-2")
+  #expect(source(session)?.project == "proj-2")
+  let again = Task { try await session.open(project: "proj-1") }
+  await until { if case .entering = session.state { true } else { false } }
+  gate.set { $0.holds = nil }
+  #expect(try await late.value == .refused(.earlierUnsettled))
+  try await again.value
+  try await Task.sleep(for: .milliseconds(50))
+  #expect(session.stuck == nil)
+}
+
 /// Why: who sends again while the first one's end can still be learned may do it twice for nothing.
 @MainActor @Test func nothingIsSentAgainWhileItsEndCanBeLearned() async throws {
   let gate = Gate()

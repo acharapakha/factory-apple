@@ -7,6 +7,12 @@ public struct FactoryProject: Identifiable, Hashable, Sendable {
   public let name: String
   let operations: Set<String>
 }
+/// What a factory has for this login.
+struct FactoryOffer: Sendable {
+  let projects: [FactoryProject]
+  /// What it does outside a project.
+  let operations: Set<String>
+}
 
 extension FactoryCommand.Kind {
   /// What the factory has to offer for it. The first is the command itself.
@@ -37,7 +43,7 @@ extension HTTPSource {
   public func discardQuestion(for id: ApprovalID) async { confirmations[id] = nil }
 
   /// Asks a factory for its projects and what each of them offers.
-  static func discover(_ transport: Transport) async throws(SourceProblem) -> [FactoryProject] {
+  static func discover(_ transport: Transport) async throws(SourceProblem) -> FactoryOffer {
     func isOurs(_ versions: Wire.VersionsResponse) -> Bool {
       versions.families.contains { $0.family == "public" && $0.majors.contains(1) }
     }
@@ -51,7 +57,7 @@ extension HTTPSource {
       projects.append(
         FactoryProject(id: id, name: written(project.name), operations: Set(project.operations.map(\.word))))
     }
-    return projects
+    return FactoryOffer(projects: projects, operations: Set(known.operations.map(\.word)))
   }
 
   public nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool {
@@ -66,7 +72,7 @@ extension HTTPSource {
     let begin = Wire.issueApprovalChallenge(
       projectId: project, id: id.rawValue, command: command, payload: .init(expectedDigest: digest.rawValue))
     switch await transport.send(begin) {
-    case .receipt(let receipt):
+    case .answered(let receipt):
       let input = Input(
         operationName: begin.operation, target: id.rawValue, preconditions: ["expectedRevision": nil], payload: begin.body.payload
       )
@@ -117,7 +123,7 @@ extension HTTPSource {
     defer { underWay.remove(command.id) }
     let answer: CommandAnswer
     switch await ready.go() {
-    case .receipt(let receipt):
+    case .answered(let receipt):
       guard let said = await self.answer(receipt, to: command, input: ready.input) else { throw AnswerLost() }
       answer = said
     case .refused(let code):
@@ -235,10 +241,10 @@ extension HTTPSource {
   private struct NotReady: Error { let why: Refusal }
   private struct Ready {
     let input: String
-    let go: @Sendable () async -> Transport.Sent
+    let go: @Sendable () async -> Transport.Sent<Wire.CommandReceipt>
   }
   /// What the digest in a receipt is made of.
-  private struct Input<Payload: Encodable>: Encodable {
+  struct Input<Payload: Encodable>: Encodable {
     let operationName: String
     let target: String
     let preconditions: [String: String?]
@@ -345,6 +351,12 @@ extension HTTPSource {
   /// declined, names no result then, and names one when it is applied.
   private func isSound(
     _ receipt: Wire.CommandReceipt, _ command: UUID, _ operation: String, _ schema: String, _ input: String
+  ) -> Bool {
+    Self.isSound(receipt, of: project, command, operation, schema, input)
+  }
+  static func isSound(
+    _ receipt: Wire.CommandReceipt, of project: String, _ command: UUID, _ operation: String, _ schema: String,
+    _ input: String
   ) -> Bool {
     guard receipt.normalizedInputDigest == input, receipt.projectId == project, receipt.commandId == command.wire,
       receipt.operationName == operation, receipt.originalSchemaId == schema, receipt.actor.instanceId == receipt.instanceId,

@@ -45,8 +45,8 @@ struct Transport: Sendable {
   /// The contract has it in no list of codes.
   static let scanTimeout = "scan_timeout"
 
-  enum Sent: Sendable {
-    case receipt(Wire.CommandReceipt)
+  enum Sent<Answer: Sendable>: Sendable {
+    case answered(Answer)
     /// The factory did nothing, and says why.
     case refused(code: String)
     /// It surely never arrived, or was turned away unread.
@@ -58,10 +58,17 @@ struct Transport: Sendable {
     let challenge: String
     let proof: String
   }
-  func send<Payload>(_ write: Write<Payload>, confirmed: Confirmed? = nil) async -> Sent {
+  func send<Payload>(_ write: Write<Payload>, confirmed: Confirmed? = nil) async -> Sent<Wire.CommandReceipt> {
+    await deliver(write.body, to: write.path, confirmed: confirmed)
+  }
+  func send<Body, Answer>(_ ask: Ask<Body, Answer>) async -> Sent<Answer> { await deliver(ask.body, to: ask.path) }
+
+  private func deliver<Answer: Decodable>(
+    _ body: some Encodable, to path: String, confirmed: Confirmed? = nil
+  ) async -> Sent<Answer> {
     var request: URLRequest
-    do throws(SourceProblem) { request = try self.request(write.path) } catch { return .notSent(error) }
-    guard let body = try? JSONEncoder().encode(write.body) else { return .notSent(.noAnswer) }
+    do throws(SourceProblem) { request = try self.request(path) } catch { return .notSent(error) }
+    guard let body = try? JSONEncoder().encode(body) else { return .notSent(.noAnswer) }
     request.httpMethod = "POST"
     request.httpBody = body
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -71,7 +78,7 @@ struct Transport: Sendable {
     }
     switch await exchange(request, by: .now + .seconds(30)) {
     case .answered(202, "application/json", let data):
-      return (try? Self.decoder.decode(Wire.CommandReceipt.self, from: data)).map(Sent.receipt) ?? .lost
+      return (try? Self.decoder.decode(Answer.self, from: data)).map(Sent.answered) ?? .lost
     case .answered(let status, "application/problem+json", let data):
       guard let code = code(data) else { return .lost }
       // The login is checked before anything is read. Other failures of the factory itself say nothing about the command.

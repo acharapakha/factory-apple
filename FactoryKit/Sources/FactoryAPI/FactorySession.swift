@@ -26,6 +26,7 @@ public final class FactorySession {
     case leaving(failed: Bool)
     /// The login is there, but the factory or this device can't be asked yet. It is tried again.
     case waiting(SourceProblem)
+    /// Without any project it waits for the first one.
     case choosing([FactoryProject])
     /// Nobody can say what became of a command from before. The owner asks again or gives up on it.
     case unsettled(FactoryCommand, CommandState.Unresolved)
@@ -49,6 +50,8 @@ public final class FactorySession {
   /// Identifies the sign-in that showed a recovery button, even when the next one has the same notes.
   public private(set) var signInID = UUID()
   public private(set) var state = State.opening
+  /// The page with all projects of the factory. It lives as long as this sign-in, also when no project can be opened.
+  public private(set) var projects: ProjectsController?
   /// Shown one by one, from the first. Each stays noted until the owner has seen it.
   public private(set) var ends: [End] = []
   /// An end that the owner has read and that this device can't put away now. It stays, and OK can be pressed again.
@@ -136,8 +139,16 @@ public final class FactorySession {
     case .opening, .waiting: await open()
     case .unsettled: await settle()
     case .open: await follow()
+    case .choosing(let projects) where projects.isEmpty: await lookForTheFirst()
     case .entering, .signedOut, .leaving, .choosing, .unclear: break
     }
+  }
+
+  private func lookForTheFirst() async {
+    guard let connection, let found = try? await HTTPSource.discover(connection.transport), !found.projects.isEmpty,
+      case .choosing(let none) = state, none.isEmpty, connection.login === self.connection?.login
+    else { return }
+    await enter(found.projects, connection)
   }
 
   /// Takes a login that was made for this device in the terminal. It is kept only when the factory knows it, and only
@@ -169,6 +180,30 @@ public final class FactorySession {
     guard case .choosing = state, let connection else { return }
     state = .entering
     settings.set(project.id, forKey: Self.projectKey)
+    await enter([project], connection)
+  }
+
+  /// Opens another project, also one that was added since the sign-in. What was sent to the one before stays noted.
+  public func open(project id: String) async throws(SourceProblem) {
+    switch state {
+    case .open, .choosing: break
+    default: return
+    }
+    guard let connection else { return }
+    let mine = turn
+    let found = try await HTTPSource.discover(connection.transport)
+    guard turn == mine, connection.login === self.connection?.login else { return }
+    guard let project = found.projects.first(where: { $0.id == id }) else { throw .gone }
+    turn += 1
+    signInID = UUID()
+    let (entered, saved) = (turn, source?.saved)
+    (source, desk, ends, stuck, stuckEnd, passedUnclear) = (nil, nil, [], nil, nil, false)
+    state = .entering
+    settings.set(id, forKey: Self.projectKey)
+    // A late answer writes nothing any more. Its note is there, and the next time in this project asks for the receipt.
+    // This waits for a note that is just being written, and a sign-out waits for this.
+    await inOrder { try? await self.aside { saved?.close() } }
+    guard turn == entered else { return }
     await enter([project], connection)
   }
 
@@ -327,7 +362,7 @@ public final class FactorySession {
     signInID = UUID()
     source?.saved?.close()
     connection?.transport.end()
-    (connection, source, desk, ends, stuck, stuckEnd) = (nil, nil, nil, [], nil, nil)
+    (connection, source, desk, projects, ends, stuck, stuckEnd) = (nil, nil, nil, nil, [], nil, nil)
     state = next
   }
 
@@ -373,6 +408,16 @@ public final class FactorySession {
     }
   }
 
+  private func enter(_ offer: FactoryOffer, _ new: (transport: Transport, login: LiveLogin)) async {
+    let source = HTTPProjects(new.transport, offer, askEvery: every)
+    projects = ProjectsController(source)
+    // Without a project to open, the page is still there to add one.
+    if offer.projects.isEmpty, source.isOffered {
+      connection = new
+      return state = .choosing([])
+    }
+    await enter(offer.projects, new)
+  }
   private func enter(_ found: [FactoryProject], _ new: (transport: Transport, login: LiveLogin)) async {
     connection = new
     let last = settings.string(forKey: Self.projectKey)
@@ -381,8 +426,12 @@ public final class FactorySession {
     }
     let source = HTTPSource(
       new.transport, project, login: new.login.text, commandsIn: folder, askEvery: every
-    ) { [weak self, login = new.login] command in
-      Task { @MainActor in if let self, self.connection?.login === login { self.stuck = command } }
+    ) { [weak self, signIn = signInID] command in
+      Task { @MainActor in
+        // The same project can have been opened anew since.
+        guard let self, self.signInID == signIn else { return }
+        self.stuck = command
+      }
     }
     (self.source, desk) = (source, FactoryDesk(source))
     await settle()
