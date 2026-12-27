@@ -73,6 +73,15 @@ public struct FactoryGate<Screens: View>: View {
       if case .leaving = session.state {} else { SignOutButton() }
     }
   }
+  /// Nobody stays shut out for good when the Keychain never gives the login back.
+  #if os(iOS)
+    // The iPhone shows nobody its Keychain. Without the app's settings the login is not looked for any more.
+    private var lastWay: String { "If it still stays, delete this app and install it again." }
+  #else
+    private var lastWay: String {
+      "If it still stays, open the app Keychain Access and delete \(Bundle.main.bundleIdentifier ?? "the entry of this app") under iCloud or Local Items."
+    }
+  #endif
   @ViewBuilder private var statePage: some View {
     switch session.state {
     case .opening, .entering, .open: ProgressView("Asking the factory")
@@ -81,7 +90,8 @@ public struct FactoryGate<Screens: View>: View {
     case .leaving(failed: true):
       Notice(
         title: "Not everything could be removed",
-        message: "The login or notes of its requests are still on this device. Unlock the device and try again."
+        message:
+          "The login or notes of its requests are still on this device. Unlock the device and try again. If that doesn't help, restart it. \(lastWay) End the login in the terminal with login revoke, too. Then nobody can use what is left of it."
       ) {
         Button("Try again") { Task { _ = await session.signOut() } }
       }

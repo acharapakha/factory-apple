@@ -133,6 +133,11 @@
       try await save(FactoryGate(kept) { DeskWindow($0) }, "gate-kept-\(theme.id)", theme, .large, size)
       #expect(await !kept.signOut())
       try await save(FactoryGate(kept) { DeskWindow($0) }, "gate-not-removed-\(theme.id)", theme, .large, size)
+      let silent = FactorySession(
+        logins: SilentLogins(), settings: settings, folder: .temporaryDirectory, patience: .milliseconds(50))
+      let leaving = Task { await silent.signOut() }
+      try await save(FactoryGate(silent) { DeskWindow($0) }, "gate-silent-\(theme.id)", theme, .large, size)
+      _ = await leaving.value
     }
     /// The engine's own development API. `FACTORY_TEST_ROOT` names the engine's checkout: from the sign-in to the end
     /// of a decision, over HTTP. Its login is fixed and made up.
@@ -177,10 +182,15 @@
       try await save(DeskView(desk: desk).environment(session), "real-board", .solarizedDark, .large, size)
       #expect(await session.signOut())
     }
+    private struct SilentLogins: LoginStore {
+      func token(for _: URL) -> String? { nil }
+      func keep(_: String, for _: URL) {}
+      func forget(_: URL) { Thread.sleep(forTimeInterval: 3) }
+    }
     private struct LockedLogins: LoginStore {
       func token(for _: URL) throws -> String? { throw SourceProblem.loginUnavailable }
       func keep(_: String, for _: URL) {}
-      func forget(_: URL) {}
+      func forget(_: URL) throws { throw SourceProblem.loginUnavailable }
     }
     private func draw(
       _ scenario: Scenario, _ shown: Shown, theme: FactoryTheme = .solarizedDark, text: DynamicTypeSize = .large,
