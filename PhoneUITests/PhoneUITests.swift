@@ -20,18 +20,6 @@ nonisolated final class PhoneUITests: XCTestCase {
     app.activate()
   }
 
-  /// The way of somebody who can't scroll by sight: the same button until all was on the screen.
-  @MainActor private func readOn(_ app: XCUIApplication) {
-    let more = app.buttons["Read on"]
-    tap(more)
-    // It goes a moment after the last page has come to rest, so it must not be looked for and tapped in between.
-    for _ in 0..<30 {
-      if more.waitForNonExistence(timeout: 1) { break }
-      more.tap()
-    }
-    XCTAssertFalse(more.exists)
-  }
-
   @MainActor func testCodeConfirmsTheDisplayedMergeAndBothMenusLeadBackToIt() {
     let app = launch("-textSize", "ax5")
     tap(app.buttons["Go to decision"])
@@ -42,6 +30,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     readOn(app)
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     XCTAssertEqual(code.label, "One-time authenticator code")
+    tap(app.buttons["Go to the code"])
     // Only the sheet's lines count. The page underneath also names this merge.
     let merge = app.staticTexts.matching(identifier: "confirmation-line")
       .matching(NSPredicate(format: "label CONTAINS 'method: squash'")).firstMatch
@@ -84,6 +73,24 @@ nonisolated final class PhoneUITests: XCTestCase {
     tap(menu)
     tap(entry)
     XCTAssertTrue(result.waitForExistence(timeout: 10))
+  }
+
+  /// Why: a short request was all in sight at once, and then the page went down to the field for the code by itself. Its
+  /// title was gone before anybody could have read it.
+  @MainActor func testNothingTakesTheTitleOfAShortRequestAway() {
+    // Larger than usual: the request has room on this screen, and the field below it has none.
+    let app = launch("-scenario", "code", "-open", "approval:approval-42", "-textSize", "xxl")
+    tap(app.buttons["Go to decision"])
+    tap(app.buttons["Approve…"])
+    let code = app.secureTextFields.firstMatch
+    XCTAssertTrue(code.waitForExistence(timeout: 10))
+    // The page would move now, if it did. Only the title on the sheet can be hit: that of the page lies under it.
+    _ = code.waitForNonExistence(timeout: 2)
+    let titles = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pull request title'")).allElementsBoundByIndex
+    let bar = app.navigationBars["Confirm approval"].frame
+    XCTAssertTrue(titles.contains { $0.isHittable && $0.frame.minY >= bar.maxY - 1 }, "\(bar), \(titles.map(\.frame))")
+    tap(app.buttons["Go to the code"])
+    checkCodeIsInSight(app, "short request")
   }
 
   @MainActor func testChangedRequestClosesTheSheetAndLeavesTheExplanation() {

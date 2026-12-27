@@ -171,6 +171,8 @@ struct PhoneField: View {
   let label, prompt: String
   @Binding var text: String
   var isSecure = false
+  /// Called when the whole box is in sight.
+  var onSight: () -> Void = {}
   @FocusState private var isWriting: Bool
   var body: some View {
     // The system's own placeholder is too pale to read.
@@ -192,6 +194,9 @@ struct PhoneField: View {
       .background(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).fill(theme.surfaceAlt).onTapGesture { isWriting = true })
       .overlay(RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous).strokeBorder(theme.borderControl, lineWidth: FactoryMetrics.borderWidth))
       .id(Self.place)
+      .onGeometryChange(for: Bool.self) { box in
+        box.bounds(of: .scrollView).map { $0.minY <= 1 && $0.maxY >= box.size.height - 1 } ?? true
+      } action: { if $0 { onSight() } }
   }
 }
 

@@ -173,8 +173,8 @@ private struct SignInForm: View {
   @State private var login = ""
   @FocusState private var writing: String?
   #if os(iOS)
-    // The iPhone makes a prompt that has no room small, and in large words only one word has room.
-    private static let prompts = (address: "Address", login: "Login")
+    // The name stands in an empty field, where in large words only one word has room.
+    private static let prompts = (address: "", login: "")
     private static let hint = " An address looks like \("http://127.0.0.1:8090")."
   #else
     private static let prompts = (address: "http://127.0.0.1:8090", login: "From the terminal")
@@ -187,9 +187,9 @@ private struct SignInForm: View {
         TextField(
           "Address", text: $address,
           prompt: Text(verbatim: Self.prompts.address).foregroundStyle(theme.textSecondary)
-        ).signInField("Address", $writing)
+        ).signInField("Address", $writing, isEmpty: address.isEmpty)
         SecureField("Login", text: $login, prompt: Text(verbatim: Self.prompts.login).foregroundStyle(theme.textSecondary))
-          .signInField("Login", $writing)
+          .signInField("Login", $writing, isEmpty: login.isEmpty)
       } header: {
         Text("Sign in").factoryFont(.h3).foregroundStyle(theme.heading)
       } footer: {
@@ -229,16 +229,28 @@ private struct SignInForm: View {
 }
 
 extension View {
-  /// On the iPhone a field with a prompt loses its name, and only its line can be touched.
-  fileprivate func signInField(_ name: String, _ writing: FocusState<String?>.Binding) -> some View {
+  /// On the iPhone only the line of a field can be touched, and its name is nowhere to be seen. As a prompt VoiceOver
+  /// would read it a second time.
+  fileprivate func signInField(_ name: String, _ writing: FocusState<String?>.Binding, isEmpty: Bool) -> some View {
     #if os(iOS)
       accessibilityLabel(name).focused(writing, equals: name)
+        .overlay(alignment: .leading) { if isEmpty { FieldName(name: name) } }
         .frame(minHeight: FactoryMetrics.controlMin).contentShape(.rect).onTapGesture { writing.wrappedValue = name }
     #else
       self
     #endif
   }
 }
+
+#if os(iOS)
+  private struct FieldName: View {
+    @Environment(\.factoryTheme) private var theme
+    let name: String
+    var body: some View {
+      Text(name).foregroundStyle(theme.textSecondary).allowsHitTesting(false).accessibilityHidden(true)
+    }
+  }
+#endif
 
 /// Ends the sign-in on this device. It shows nothing on the made-up factory.
 public struct SignOutButton: View {
