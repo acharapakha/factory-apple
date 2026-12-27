@@ -25,6 +25,12 @@ struct Write<Payload: Encodable & Sendable>: Sendable {
   let path: String
   let body: Body
 }
+/// A request in plain JSON. Its answer is no receipt.
+struct Ask<Body: Encodable & Sendable, Answer: Decodable & Sendable>: Sendable {
+  let operation: String
+  let path: String
+  let body: Body
+}
 extension UUID {
   /// IDs are compared letter by letter, so there is one way to write them.
   var wire: String { uuidString.lowercased() }
