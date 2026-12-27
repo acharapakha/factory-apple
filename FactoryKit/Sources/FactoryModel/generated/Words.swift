@@ -345,6 +345,7 @@ enum Words {
     "project_stopped": "The project is stopped. Start it, then ask again.",
     "custom_profiles": "The project's roles use several models or another program, so one new model or effort doesn't fit. The owner has to edit its file.",
     "unknown_problem": "The factory refused this for a reason that this app doesn't know. Update the app, or look in the factory's log.",
+    "unknown_problem.going": "The factory reports a problem that this app doesn't know. Update the app, or look in the factory's log.",
   ]
   static let projectFacts: [String: [String]] = [
     "checking": ["change"],
@@ -359,6 +360,7 @@ enum Words {
     "project_files_invalid": ["change"],
     "setup_failed": ["change"],
     "ticket_open": ["ticket"],
+    "unknown_problem": ["going"],
   ]
   static let projectLooks: [String: String] = [
     "checking": "Checking",

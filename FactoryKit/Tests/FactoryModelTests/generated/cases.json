@@ -3841,6 +3841,15 @@
    {
     "row": {
      "name": "docs",
+     "state": "checking",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
+    "text": "The factory checks the repository and the team."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "setting_up",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä"
@@ -3886,6 +3895,15 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
+    "text": "The factory sets the project up. The first copy of the repository can take minutes."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "starting",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä"
@@ -3931,6 +3949,15 @@
    {
     "row": {
      "name": "docs",
+     "state": "starting",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
+    "text": "The project is set up, and its programs start."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "ready",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä"
@@ -3971,6 +3998,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "The project is ready. Its tickets can be started."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "ready",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "The project is ready. Its tickets can be started."
    },
    {
@@ -4016,6 +4052,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "The project's programs don't run. The factory's log says why, and its next start tries again."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "down",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "The project's programs don't run. The factory's log says why, and its next start tries again."
    },
    {
@@ -4061,6 +4106,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "The owner has stopped the project. It starts no tickets."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "paused",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "The owner has stopped the project. It starts no tickets."
    },
    {
@@ -4106,6 +4160,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "The request was refused."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "refused",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "The request was refused."
    },
    {
@@ -4151,6 +4214,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "The project is archived. It can only be read."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "archived",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "The project is archived. It can only be read."
    },
    {
@@ -4196,6 +4268,15 @@
      "changeOf": "{project}"
     },
     "closedBecause": "restart_needed",
+    "text": "This factory reports a state that this app doesn't know. Update the app."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "added",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä"
+    },
     "text": "This factory reports a state that this app doesn't know. Update the app."
    },
    {
@@ -4279,6 +4360,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "repository_not_found"
+     }
+    },
+    "text": "GitHub shows no repository https://github.com/acme/docs to the factory's login. Check the address. If it is right, the login has no access to it."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -4353,6 +4447,19 @@
     },
     "closedBecause": "restart_needed",
     "text": "The repository of this project has no commit yet. Add a first commit, then ask again."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "repository_empty"
+     }
+    },
+    "text": "The repository https://github.com/acme/docs has no commit yet. Add a first commit, then ask again."
    },
    {
     "row": {
@@ -4435,6 +4542,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "no_push_access"
+     }
+    },
+    "text": "The factory's GitHub login may not push to https://github.com/acme/docs. The owner has to give it write access."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -4513,6 +4633,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "github_login"
+     }
+    },
+    "text": "GitHub could not be asked. The owner has to check the login of the gh program on the factory's computer."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -4586,6 +4719,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "Linear could not be asked. The owner has to check that Claude's Linear plugin is signed in on the factory's computer."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "linear_login"
+     }
+    },
     "text": "Linear could not be asked. The owner has to check that Claude's Linear plugin is signed in on the factory's computer."
    },
    {
@@ -4665,6 +4811,19 @@
     },
     "closedBecause": "restart_needed",
     "text": "No Linear team has the key or the full name that was asked for."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "team_not_found"
+     }
+    },
+    "text": "No Linear team has the key or the full name \"Docs \\\"one\\\" / Ä\"."
    },
    {
     "row": {
@@ -4787,6 +4946,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "team_ambiguous"
+     }
+    },
+    "text": "\"Docs \\\"one\\\" / Ä\" does not name exactly one Linear team. Ask again with the key of the right one: ."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -4861,6 +5033,19 @@
     },
     "closedBecause": "restart_needed",
     "text": "The Linear team that was asked for already belongs to the project site. A team can have one project only."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "team_in_use"
+     }
+    },
+    "text": "The Linear team \"Docs \\\"one\\\" / Ä\" already belongs to another project. A team can have one project only."
    },
    {
     "row": {
@@ -4943,6 +5128,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "repository_in_use"
+     }
+    },
+    "text": "The repository https://github.com/acme/docs already belongs to another project."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5016,6 +5214,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "The name docs is already taken. Ask again with another name."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "name_in_use"
+     }
+    },
     "text": "The name docs is already taken. Ask again with another name."
    },
    {
@@ -5099,6 +5310,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "too_many_projects"
+     }
+    },
+    "text": "The factory already serves as many projects as it can."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5172,6 +5396,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "A project of this factory runs without approvals. Such a project can only be served alone."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "passthrough_on"
+     }
+    },
     "text": "A project of this factory runs without approvals. Such a project can only be served alone."
    },
    {
@@ -5255,6 +5492,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "project_files_invalid"
+     }
+    },
+    "text": "A project file on the factory's computer is not valid. The next start of the factory says which one."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5328,6 +5578,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "The factory's code or settings changed since it started. The owner has to start it again first."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "factory_outdated"
+     }
+    },
     "text": "The factory's code or settings changed since it started. The owner has to start it again first."
    },
    {
@@ -5411,6 +5674,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "setup_failed"
+     }
+    },
+    "text": "Setup failed at the step \"repository_copy\". The factory's log says why."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5484,6 +5760,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "The factory's database does not answer. The factory tries again by itself."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "database_unavailable"
+     }
+    },
     "text": "The factory's database does not answer. The factory tries again by itself."
    },
    {
@@ -5567,6 +5856,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "ticket_open"
+     }
+    },
+    "text": "A ticket is still open. Ask again when it has ended."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5640,6 +5942,19 @@
      }
     },
     "closedBecause": "restart_needed",
+    "text": "The project is stopped. Start it, then ask again."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "project_stopped"
+     }
+    },
     "text": "The project is stopped. Start it, then ask again."
    },
    {
@@ -5723,6 +6038,19 @@
    {
     "row": {
      "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "custom_profiles"
+     }
+    },
+    "text": "The project's roles use several models or another program, so one new model or effort doesn't fit. The owner has to edit its file."
+   },
+   {
+    "row": {
+     "name": "docs",
      "state": "refused",
      "repository": "https://github.com/acme/docs",
      "linearTeam": "Docs \"one\" / Ä",
@@ -5797,6 +6125,19 @@
     },
     "closedBecause": "restart_needed",
     "text": "The factory refused this for a reason that this app doesn't know. Update the app, or look in the factory's log."
+   },
+   {
+    "row": {
+     "name": "docs",
+     "state": "setting_up",
+     "repository": "https://github.com/acme/docs",
+     "linearTeam": "Docs \"one\" / Ä",
+     "problem": {
+      "step": "repository_copy",
+      "code": "added"
+     }
+    },
+    "text": "The factory reports a problem that this app doesn't know. Update the app, or look in the factory's log."
    }
   ],
   "refusals": [

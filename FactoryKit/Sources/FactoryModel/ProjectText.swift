@@ -8,15 +8,16 @@ extension ProjectRow {
 
   /// What it is doing, or why it was refused. `closed` is why the factory takes no requests now.
   public func text(closed: String? = nil) -> String {
+    // States and codes share a table, and a newer code can be the word of a state.
     let word: String =
       if let problem {
-        Words.projects[problem.code] == nil ? "unknown_problem" : problem.code
+        Self.knows(code: problem.code) ? problem.code : "unknown_problem"
       } else {
-        Words.projects[state.word] == nil ? "unknown_state" : state.word
+        State(rawValue: state.word) == nil ? "unknown_state" : state.word
       }
     let holds = [
       "change": changeOf != nil, "subject": problem?.subject != nil, "ticket": problem?.ticket != nil,
-      "similar": problem?.teams.isEmpty == false, "restart": closed == "restart_needed",
+      "similar": problem?.teams.isEmpty == false, "restart": closed == "restart_needed", "going": state != .known(.refused),
     ]
     let facts = (Words.projectFacts[word] ?? []).filter { holds[$0] == true }
     return filled(
@@ -25,6 +26,9 @@ extension ProjectRow {
         "name": name, "repository": repository, "team": team.map(quoted), "step": problem?.step,
         "subject": problem?.subject, "ticket": problem?.ticket?.rawValue, "teams": problem.map { Self.list($0.teams) },
       ])
+  }
+  private static func knows(code: String) -> Bool {
+    Words.projects[code] != nil && State(rawValue: code) == nil && !code.contains(".") && code != "unknown_state"
   }
   private static func list(_ teams: [Team]) -> String {
     let named = teams.prefix(10).map { "\($0.key) (\(quoted($0.name)))" }

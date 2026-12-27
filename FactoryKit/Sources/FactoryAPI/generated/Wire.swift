@@ -431,7 +431,7 @@ enum Wire {
         let step: Open<Step>
         let code: ProjectRequestProblemCode
         let subject: ProjectName?
-        let ticket: Id?
+        let ticket: String?
         let matches: [ProjectTeamMatch]?
         enum Step: String, Sendable {
           case checking
