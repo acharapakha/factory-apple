@@ -3,7 +3,7 @@
   import SwiftUI
 
   public struct TextLayoutBox: Sendable, Equatable {
-    public let rect: CGRect; public let isTruncated: Bool
+    public let rect: CGRect; public let lines: [CGRect]; public let isTruncated: Bool
     /// All of it, also what was cut. Nil when the system didn't say.
     public let text: String?
   }
@@ -65,12 +65,13 @@
           GeometryReader { proxy in
             let boxes: [TextLayoutBox] = entries.map { e in
               let o = proxy[e.origin]
-              let b = e.layout.reduce(CGRect.null) { acc, line in
-                acc.union(line.reduce(line.typographicBounds.rect) { $0.union($1.typographicBounds.rect) })
+              let lines = e.layout.map { line in
+                line.reduce(line.typographicBounds.rect) { $0.union($1.typographicBounds.rect) }.offsetBy(dx: o.x, dy: o.y)
               }
               let isTruncated = e.layout.isTruncated
               return TextLayoutBox(
-                rect: b.offsetBy(dx: o.x, dy: o.y), isTruncated: isTruncated, text: isTruncated ? wholeText(of: e.layout) : nil)
+                rect: lines.reduce(.null) { $0.union($1) }, lines: lines, isTruncated: isTruncated,
+                text: isTruncated ? wholeText(of: e.layout) : nil)
             }
             Color.clear.onAppear { layouts.boxes = boxes }.onChange(of: boxes) { _, next in layouts.boxes = next }
           }

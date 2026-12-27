@@ -112,6 +112,20 @@
       XCTAssertTrue(findings.contains { $0.kind == .lowContrast && $0.element == "reg.faintField" }, "\(findings)")
     }
 
+    /// Why: the darkest color of a whole text stood for all its lines, so a faint line under a dark one was never found.
+    func testAFaintLineUnderADarkOneIsFound() throws {
+      for (ink, expected) in [(Color(white: 0.85), [AuditFault.lowContrast]), (.black, [])] {
+        let stage = HiddenStage(size: CGSize(width: 400, height: 160)) { _, _ in
+          Text("A dark line\n\n\(Text("and another").foregroundStyle(ink))").foregroundStyle(.black)
+            .accessibilityIdentifier("reg.lines")
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white)
+        }
+        defer { stage.close() }
+        let (_, findings) = try ScreenAudit.audit(stage: stage)
+        XCTAssertEqual(findings.map(\.kind), expected, "\(findings)")
+      }
+    }
+
     func testCaretAndIconInFocusedFieldDoNotCountAsText() throws {
       struct FocusedField: View {
         let ink: Color

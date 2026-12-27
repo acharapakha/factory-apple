@@ -94,10 +94,10 @@
       }
 
       for layout in stage.textLayouts where layout.rect.width >= 2 && layout.rect.height >= 2 {
-        let viewRect =
-          view.isFlipped
-          ? layout.rect
-          : CGRect(x: layout.rect.minX, y: bounds.height - layout.rect.maxY, width: layout.rect.width, height: layout.rect.height)
+        func inView(_ rect: CGRect) -> CGRect {
+          view.isFlipped ? rect : CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)
+        }
+        let viewRect = inView(layout.rect)
         let owner = matchingNode(for: viewRect, in: nodes)
         let tag = owner?.tag ?? "text@\(Int(layout.rect.minX)),\(Int(layout.rect.minY))"
 
@@ -115,10 +115,14 @@
         }
         // Only a control can be off. The view around a text that can be selected says that of itself, too.
         if let owner, owner.isInteractive ? !owner.enabled : owner.isBlank { continue }
-        // A sliver at the edge of what scrolls has no whole letter to measure.
-        guard clipped.width >= 3, clipped.height >= min(16, viewRect.height * 0.6) else { continue }
-        checked += 1
-        findings += contrastFindings(in: clipped, element: tag, pixels: pixels, view: view)
+        // Each line by itself, or a dark one would hide a faint one.
+        for line in layout.lines.map(inView) {
+          let clipped = line.intersection(bounds).intersection(owner?.scrollBounds ?? bounds)
+          // A sliver at the edge of what scrolls has no whole letter to measure, and neither has an empty line.
+          guard clipped.width >= 3, clipped.height >= min(16, line.height * 0.6) else { continue }
+          checked += 1
+          findings += contrastFindings(in: clipped, element: tag, pixels: pixels, view: view)
+        }
       }
 
       for node in nodes where (node.role == "AXTextField" || node.role == "AXTextArea") && node.enabled {

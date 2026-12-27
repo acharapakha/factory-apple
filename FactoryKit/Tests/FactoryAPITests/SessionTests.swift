@@ -815,20 +815,75 @@ private final class Gate: Sendable {
   let devices = try (0...ProcessInfo.processInfo.activeProcessorCount).map { _ in try Device() }
   defer { devices.forEach { $0.clear() } }
   let pauses = devices.map { _ in Pause() }
-  var entering: [Task<Void, Never>] = []
+  var sessions: [FactorySession] = []
   for (device, pause) in zip(devices, pauses) {
-    let session = await device.start()
+    sessions.append(await device.start())
     device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
-    entering.append(Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") })
   }
-  // Waits on the main thread alone. It is not one of those that are shared, so this test goes on in any case.
-  func areAllWaiting() -> Bool { pauses.allSatisfy { $0.isReached.withLock { $0 } } }
-  for _ in 0..<400 where !areAllWaiting() {
-    await withCheckedContinuation { next in DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { next.resume() } }
+  // They end in any case, also when no task can go on.
+  DispatchQueue.global().asyncAfter(deadline: .now() + 20) { for pause in pauses { pause.goOn.signal() } }
+  // Waits on the main thread alone, which is not one of those that are shared.
+  func wait(until isSo: () -> Bool) async {
+    for _ in 0..<1000 where !isSo() {
+      await withCheckedContinuation { next in DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { next.resume() } }
+    }
   }
-  #expect(areAllWaiting())
+  let entering = sessions.map { session in
+    Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  }
+  await wait { pauses.allSatisfy { $0.isReached.withLock { $0 } } }
+  #expect(pauses.allSatisfy { $0.isReached.withLock { $0 } })
+  let other = Pause()
+  Task.detached { other.isReached.withLock { $0 = true } }
+  await wait { other.isReached.withLock { $0 } }
+  #expect(other.isReached.withLock { $0 } && devices.allSatisfy { $0.logins.kept.withLock { $0.isEmpty } })
   for pause in pauses { pause.goOn.signal() }
   for task in entering { await task.value }
+}
+
+/// Why: a Keychain that never answered left a page that only said that it was busy. What it was asked still comes to pass,
+/// so a sign-out has to come after it, or the login is back.
+@MainActor @Test(.timeLimit(.minutes(1))) func aKeychainThatDoesNotAnswerIsNamed() async throws {
+  let server = try await Gate().serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = FactorySession(
+    logins: device.logins, settings: device.settings, folder: device.folder, patience: .milliseconds(50))
+  let pause = Pause()
+  device.logins.keeping.withLock { $0 = { _ in pause.wait() } }
+  let entering = Task { await session.signIn(address: server.address.absoluteString, login: "made-up-1") }
+  await until { session.isKeptWaiting }
+  let removals = Mutex(0)
+  device.logins.removing.withLock { $0 = { removals.withLock { $0 += 1 } } }
+  let leaving = Task { await session.signOut() }
+  await until { if case .leaving(failed: false) = session.state { true } else { false } }
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(session.isKeptWaiting && removals.withLock { $0 } == 0)
+  pause.goOn.signal()
+  await entering.value
+  #expect(await leaving.value)
+  #expect(!session.isKeptWaiting && isSignedOut(session, device))
+}
+
+/// Why: the new login opened the screens while the old one at the same address could not be removed. The next start then
+/// opened with the old one, for somebody else.
+@MainActor @Test func nobodyGetsInWhileTheLoginBeforeStays() async throws {
+  let gate = Gate()
+  gate.set { $0.people["bobs"] = "bob" }
+  let server = try await gate.serve()
+  let device = try Device()
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  device.logins.refuses.withLock { $0 = true }
+  device.logins.keepsForever.withLock { $0 = true }
+  await session.signIn(address: server.address.absoluteString, login: "bobs")
+  #expect(saysNotRemoved(session))
+  let next = await device.start()
+  await until { saysNotRemoved(next) }
+  device.logins.keepsForever.withLock { $0 = false }
+  #expect(await next.signOut())
+  #expect(isSignedOut(next, device))
 }
 
 /// Why: the desk of a login that is gone stayed on the screen when only its notes could not be removed.

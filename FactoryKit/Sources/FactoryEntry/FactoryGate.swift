@@ -62,6 +62,18 @@ public struct FactoryGate<Screens: View>: View {
   }
 
   @ViewBuilder private var page: some View {
+    if session.isKeptWaiting { silence } else { statePage }
+  }
+  private var silence: some View {
+    Notice(
+      title: "This device doesn't answer",
+      message:
+        "The Keychain or the files of this app give no answer. The app goes on by itself as soon as they do. If this stays, restart the device. A sign-out that has begun is finished at the next start."
+    ) {
+      if case .leaving = session.state {} else { SignOutButton() }
+    }
+  }
+  @ViewBuilder private var statePage: some View {
     switch session.state {
     case .opening, .entering, .open: ProgressView("Asking the factory")
     case .signedOut(let problem): SignInForm(session: session, problem: problem)
