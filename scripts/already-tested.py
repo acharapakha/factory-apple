@@ -51,9 +51,13 @@ def jobs_of(run):
     return everything(f"actions/runs/{run['id']}/jobs", "jobs", filter="latest")
 
 
+def green(run):
+    need(run["conclusion"] == "success", f"Not green: {run['html_url']}")
+
+
 def finished(run, jobs):
     """The jobs of a run that is green to the end. A run that is green as a whole can't lack one of its jobs."""
-    need(run["conclusion"] == "success", f"Not green: {run['html_url']}")
+    green(run)
     need(any(job["name"] == "ci-ok" and job["conclusion"] == "success" for job in jobs), f"Not tested to the end: {run['html_url']}")
     return jobs
 
@@ -63,6 +67,7 @@ def queued(commit):
     found = runs(commit, "merge_group")
     for run in found:
         need(run["head_branch"].startswith("gh-readonly-queue/main/"), f"Not queued for main: {run['html_url']}")
+        green(run)
     return [(run, finished(run, jobs_of(run))) for run in found]
 
 
