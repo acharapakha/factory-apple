@@ -231,7 +231,15 @@ private struct ProjectFormCard: View {
   private func send() {
     let wrong = [ProjectForm.Field.repository, .team, .name].first { projects.form.problems[$0] != nil }
     (isChecked, writing) = (wrong != nil, wrong)
-    if wrong == nil { Task { await projects.add() } } else { heard = wrong }
+    guard let wrong, let problem = projects.form.problems[wrong] else {
+      Task { await projects.add() }
+      return
+    }
+    heard = wrong
+    // The focus reads only the field, and says nothing when it is there already. Without the priority its move is louder.
+    var said = AttributedString(problem)
+    said.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(said).post()
   }
 
   @ViewBuilder private var standing: some View {
