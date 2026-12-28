@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 // Why: a stalled simulator needs its own limit, so the job can still report which check began last.
@@ -33,4 +36,44 @@ test("neither the tests on the phone nor the reading of their results may fail i
   const deciding = steps.filter((step) => /xcodebuild test-without-building|--verify/.test(step));
   assert.equal(deciding.length, 2);
   for (const part of [head, ...deciding]) assert.doesNotMatch(part, /continue-on-error/);
+});
+
+// Why: a commit in the queue can hold more than its last change, and a group that is left out without a proof reaches main.
+test("the queue asks for a proof of every group, and compares with the commit that it names", (t) => {
+  const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const script = ci
+    .split("- id: select")[1]
+    ?.split("run: |\n")[1]
+    ?.split(/\n {0,8}\S/)[0]
+    ?.replace(/^ {10}/gm, "");
+  assert.ok(script);
+  const root = mkdtempSync(join(tmpdir(), "queue-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  const temp = join(root, ".git");
+  const run = (program: string, args: string[], env = {}) =>
+    execFileSync(program, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+  const git = (...args: string[]) =>
+    run("git", ["-c", "user.name=a", "-c", "user.email=a@example.invalid", "-c", "core.hooksPath=/dev/null", ...args]);
+  const commit = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+    chmodSync(join(root, path), 0o755);
+    git("add", "-A");
+    git("commit", "-qm", path);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "-q");
+  git("remote", "add", "origin", root);
+  const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $*"\n');
+  commit("Phone/App.swift", "");
+  commit("README.md", "");
+  const chosen = (EVENT: string, BASE: string) => {
+    rmSync(join(temp, "changed"), { force: true });
+    return run("bash", ["-e", "-c", script], { EVENT, BASE, RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output") });
+  };
+  assert.equal(chosen("merge_group", base), "asked: ios --unchanged mac");
+  assert.equal(chosen("merge_group", git("rev-parse", "HEAD^1")), "asked: --unchanged mac ios");
+  assert.equal(chosen("pull_request", base), "ios=true\nmac=false");
+  assert.equal(chosen("push", "HEAD^1"), "asked: mac ios");
+  assert.equal(chosen("schedule", "HEAD^1"), "mac=true\nios=true");
 });
