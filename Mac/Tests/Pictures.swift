@@ -56,7 +56,7 @@
         let place: Desk.Place =
           switch kind {
           case .approve, .reject, .withdraw: .approval("approval-41")
-          case .instruct: .item("item-40")
+          case .instruct, .stop: .item("item-40")
           case .resume, .cancel: .item(try #require(board.items.first { $0.status.offers.contains(.resume) }).id)
           case .start: .ticket(try #require(desk.queue.state.value?.answer?.tickets.first(where: board.canStart)).key)
           }

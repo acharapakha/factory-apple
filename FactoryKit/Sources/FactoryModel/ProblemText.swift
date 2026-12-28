@@ -149,6 +149,7 @@ extension FactoryCommand.Action {
     case .withdraw(let id, _): "Take back the approval of request \(id)"
     case .start(let ticket, _, _): "Start ticket \(ticket)"
     case .instruct(let id, _, _): "Tell the agent of item \(id)"
+    case .stop(let id, _): "Stop the agent of item \(id)"
     case .resume(let id, _): "Let item \(id) go on"
     case .cancel(let id, _, _): "End item \(id)"
     }

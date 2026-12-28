@@ -248,6 +248,9 @@
       case .instruct(let id, let seen, _):
         guard let writer = talk(about: id).writer else { return .other(code: "writer_finished") }
         return writer == seen ? nil : .notAsShown
+      case .stop(let id, let run):
+        let open = records.first { $0.id == id }?.openRuns
+        return run.map { open == [$0] } == true ? nil : .other(code: "no_change")
       case .resume(let id, let seen), .cancel(let id, let seen, _):
         let item = records.first { $0.id == id }
         if seen == nil || item?.version != seen { return .notAsShown }
@@ -257,7 +260,7 @@
     private static func decided(_ action: FactoryCommand.Action) -> ApprovalID? {
       switch action {
       case .approve(let id, _, _), .reject(let id, _, _): id
-      case .withdraw, .start, .instruct, .resume, .cancel: nil
+      case .withdraw, .start, .instruct, .stop, .resume, .cancel: nil
       }
     }
     private func refusal(_ id: ApprovalID, _ digest: Digest) -> Refusal? {
@@ -278,6 +281,9 @@
           guard let index = source.said[id]?.firstIndex(where: { $0.id == entry }) else { return }
           source.said[id]?[index] = .init(id: entry, .instruction(text, .known(.received)))
         }
+      case .stop(let id, _):
+        change(id) { $0.tasks = [.init(state: "running", phase: .known(.stopping))] }
+        later(3) { $0.change(id) { $0.tasks = [.init(state: "running", phase: .known(.stopped))] } }
       case .resume(let id, _):
         change(id) {
           $0.waitsFor = nil
@@ -349,6 +355,7 @@
       records[index].facts.lastChange = now()
       let revision = records[index].version.flatMap { Int($0.revision) } ?? 0
       records[index].version = Fixtures.version(revision + 1, id, records[index].facts)
+      records[index].openRuns = Fixtures.openRuns(id, records[index].facts)
     }
   }
 

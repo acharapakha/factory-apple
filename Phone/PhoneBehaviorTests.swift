@@ -826,6 +826,10 @@
             try expect(await desk.carryOut(instruct.id, "Use the short form"), "instruction sent")
             try expect(
               desk.conversation("item-40")?.state.value?.entries.last?.text == "Use the short form", "instruction shown")
+            _ = await desk.command(.item("item-40"))?.dismiss()
+            let stop = try await confirm(desk, .stop, .item("item-40"))
+            try expect(await desk.carryOut(stop.id), "stop sent")
+            try expect(!desk.offers(.item("item-40")).contains(.stop), "a stopping run is not stopped again")
           }
         ),
 

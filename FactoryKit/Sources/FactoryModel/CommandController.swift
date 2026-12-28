@@ -48,6 +48,9 @@ public final class CommandController {
     case .start(let key, let seen, _):
       startHold(of: key, board, queue) == nil && seen != nil
         && queue.state.value?.answer?.tickets.first { $0.key == key } == seen
+    // With several nobody could say here which one is meant.
+    case .stop(let id, let run):
+      board.state.isFresh(at: board.now()) && run.map { board.state.value?.item(id)?.record.openRuns == [$0] } ?? false
     case .resume(let id, let seen): item(id, .resume, seen)
     case .cancel(let id, let seen, _): item(id, .cancel, seen)
     // `FactoryDesk` says it: neither the board nor the queue knows who would read it.

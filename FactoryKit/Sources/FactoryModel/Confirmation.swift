@@ -14,6 +14,8 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     case item(ItemRecord)
     /// The agent that would read an instruction, and all that was said before it.
     case writer(Conversation.Writer)
+    /// The one run that is to be stopped. News of the item changes nothing about that.
+    case run(String)
     case ticket(TicketQueue.Ticket)
     case sent(FactoryCommand)
   }
@@ -66,6 +68,7 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     case (.command(.withdraw), .approval(let id), .request(let digest, _)): .withdraw(id, digest: digest)
     case (.command(.start), _, .ticket(let ticket)): .start(ticket.key, seen: ticket, revision: text?.revision)
     case (.command(.instruct), .item(let id), .writer(let writer)): .instruct(id, seen: writer, text: words)
+    case (.command(.stop), .item(let id), .run(let run)): .stop(id, run: run)
     case (.command(.resume), _, .item(let item)): .resume(item.id, seen: item.version)
     case (.command(.cancel), _, .item(let item)): .cancel(item.id, seen: item.version, reason: given)
     default: nil

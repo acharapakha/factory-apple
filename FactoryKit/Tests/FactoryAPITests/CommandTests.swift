@@ -128,7 +128,8 @@ private final class Desk: Sendable {
       guard let payload = (sent["payload"] as? NSDictionary)?.mutableCopy() as? NSMutableDictionary else { return nil }
       let target = payload["ticketRef"] as? String ?? String(question.path.split(separator: "/")[4])
       let conditions = NSMutableDictionary()
-      conditions["expectedRevision"] = sent["expectedRevision"] ?? NSNull()
+      // A stop names no revision, and the factory then keeps none.
+      if operation != "StopWork" { conditions["expectedRevision"] = sent["expectedRevision"] ?? NSNull() }
       if operation == "CancelWork" {
         conditions["reason"] = payload["reason"]
         payload["reason"] = nil
@@ -208,8 +209,11 @@ extension LocalServer {
       "variant": "direct", "target": ["variant": "run", "runId": "run-1"], "reviewedThrough": 3,
       "text": "Keep \"search\"/as it is,\nbitte schön",
     ])
+  let stop = try await sent(.stop("item-1", run: "run-1"))
+  #expect(stop.path == "\(project)/work/item-1/commands/stop")
+  #expect(stop.body["payload"] as? NSDictionary == ["runId": "run-1"] && stop.body["expectedRevision"] == nil)
   // Each was noted before it came.
-  #expect(desk.world.withLock { $0.noted } == [1, 1, 1, 1, 1, 1])
+  #expect(desk.world.withLock { $0.noted } == [1, 1, 1, 1, 1, 1, 1])
 }
 
 /// Why: the board can be some seconds old. What was shown is one stopped run, and the factory would take the next one.
@@ -532,11 +536,11 @@ extension LocalServer {
   let sent: [FactoryCommand.Action] = [
     .approve("appr-1", digest: digest, code: "secret-code"), .reject("appr-2", digest: digest, reason: "Private words"),
     .withdraw("appr-3", digest: digest), start, resume, .cancel("item-2", seen: stopped, reason: "Private words"),
-    .instruct("item-3", seen: writer, text: "Private words"),
+    .instruct("item-3", seen: writer, text: "Private words"), .stop("item-4", run: "run-1"),
   ]
   for action in sent { try saved.keep(FactoryCommand(action), input: "sha256:made-up") }
   let bytes = try folder.files.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
-  #expect(bytes.count == 7)
+  #expect(bytes.count == 8)
   for text in bytes { #expect(!["secret-code", "Private words", "made-up-login"].contains(where: text.contains)) }
   // The rest is what the next start asks for.
   let found = try saved.all()
@@ -545,6 +549,7 @@ extension LocalServer {
       .approve("appr-1", digest: digest, code: nil), .reject("appr-2", digest: digest, reason: ""),
       .withdraw("appr-3", digest: digest), .start("LIB-7", seen: nil, revision: nil), .resume("item-1", seen: nil),
       .cancel("item-2", seen: nil, reason: nil), .instruct("item-3", seen: nil, text: ""),
+      .stop("item-4", run: nil),
     ])
 }
 
@@ -631,6 +636,7 @@ extension LocalServer {
     (resume, "c42a6c451330dc0f674b487624094d37638c743e0e7053c138a973d6dab3ee0e"),
     (cancel("Too late"), "088fe71d17fb094543a6a3aa8a22165106ef3a700ce4c58ba0c81d5b9f983cf4"),
     (instruct, "75950421d665de8fc9e0949ba8d2e68d22f096680f8dd248d3a7a874b83f11f2"),
+    (.stop("item-1", run: "run-1"), "ce79641ada38d75deeb8a4d058033065a7a6ee45781ea8205f4dc027be121fd1"),
     (cancel(), "76516b8f6bcbe5ba900ed39a0e5ae38447c768b75f4be6ee265007cef9c69b6e"),
   ]
   for (action, input) in expected {

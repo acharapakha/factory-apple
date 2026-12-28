@@ -87,6 +87,7 @@ struct Answer: Equatable {
       ("You took the approval back", "It no longer holds. When the factory asks anew, that stands at the side.")
     case .start: ("The factory has taken this ticket", "Its item on the board shows how the work goes.")
     case .instruct: ("Your instruction is recorded", "The agent gets it at its next turn. This page shows when it has read it.")
+    case .stop: ("The factory stops the agent", "This page shows when it has stopped, and what you can do then.")
     case .resume: ("The factory lets the work go on", "This page shows what happens now.")
     case .cancel: ("The factory ends this item", "What still runs is stopped first. This page shows when it has ended.")
     }

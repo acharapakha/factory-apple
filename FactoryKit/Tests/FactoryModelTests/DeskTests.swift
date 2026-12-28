@@ -221,6 +221,38 @@
     #expect(conversation.state.value?.entries.last?.text == "Use the short form" && desk.offers(item).contains(.instruct))
   }
 
+  /// Why: work that goes wrong costs until somebody stops it, and a stop must not meet the run that comes after.
+  @MainActor @Test func aRunIsStoppedAndGoesOn() async throws {
+    let source = Held()
+    let item = FactoryDesk.Subject.item("item-40")
+    let desk = try await desk(source, item)
+    #expect(desk.offers(item).contains(.stop) && !desk.offers(item).contains(.resume))
+    desk.confirm(.command(.stop), about: item)
+    // News of the item is no reason to ask again.
+    await source.rename()
+    await desk.board.refresh()
+    #expect(desk.isConfirmationValid)
+    #expect(await desk.carryOut(try #require(desk.confirmation?.id)))
+    #expect(await source.sent.map(\.action) == [.stop("item-40", run: "run-of-item-40")])
+    #expect(!desk.offers(item).contains(.stop))
+    #expect(await desk.command(item)?.dismiss() == true)
+    try await until {
+      await desk.board.refresh()
+      return desk.offers(item).contains(.resume)
+    }
+    #expect(!desk.offers(item).contains(.stop))
+    try await yes(desk, .resume, item)
+    #expect(await desk.command(item)?.dismiss() == true)
+
+    // It is stopped elsewhere while this asks.
+    desk.confirm(.command(.stop), about: item)
+    let late = try #require(desk.confirmation?.id)
+    _ = try await source.inner.send(FactoryCommand(.stop("item-40", run: "run-of-item-40")))
+    await desk.board.refresh()
+    #expect(await !desk.carryOut(late))
+    #expect(desk.note?.contains("This run has ended") == true)
+  }
+
   /// Why: between the owner's yes and the task that sends, a new board can say something else, and still offer the same.
   @MainActor @Test func aYesIsForWhatTheConfirmationShowed() async throws {
     let source = Held()

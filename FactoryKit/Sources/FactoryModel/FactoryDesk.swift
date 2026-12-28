@@ -211,9 +211,10 @@ public final class FactoryDesk {
     let actions: [FactoryCommand.Action] =
       switch subject {
       case .item(let id):
-        (board.state.value?.item(id)?.record.version).map {
-          [.resume(id, seen: $0), .cancel(id, seen: $0, reason: nil)]
-        } ?? []
+        [.stop(id, run: board.state.value?.item(id)?.record.openRuns.first)]
+          + ((board.state.value?.item(id)?.record.version).map {
+            [.resume(id, seen: $0), .cancel(id, seen: $0, reason: nil)]
+          } ?? [])
       case .ticket(let key): [.start(key, seen: listed(key), revision: nil)]
       case .approval: []
       }
@@ -348,6 +349,12 @@ public final class FactoryDesk {
       return .checking
     case .item(let id):
       guard let item = board.state.value?.item(id) else { return close("The board no longer lists this item.") }
+      if kind == .stop {
+        guard case .run(let run) = old.facts, item.record.openRuns == [run] else {
+          return close("This run has ended, or another one is at work.")
+        }
+        return .checking
+      }
       if old.facts != .item(item.record) { return close("The item has changed. Read it again.") }
       if !board.state.isFresh(at: board.now()) { return .checking }
       return close(kind == .resume ? "This run can no longer be resumed." : "This item can no longer be ended.")
@@ -395,6 +402,7 @@ public final class FactoryDesk {
     return switch subject {
     case .approval(let id): approvals[id]?.card.state.value.map { .request($0.digest, $0.finalLines) }
     case .item(let id) where kind == .instruct: (conversations[id]?.state.value?.writer).map(Confirmation.Facts.writer)
+    case .item(let id) where kind == .stop: (board.state.value?.item(id)?.record.openRuns.first).map(Confirmation.Facts.run)
     case .item(let id): (board.state.value?.item(id)?.record).map(Confirmation.Facts.item)
     case .ticket(let key): listed(key).map(Confirmation.Facts.ticket)
     }

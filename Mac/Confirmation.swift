@@ -38,6 +38,10 @@ struct Asking {
       title = "What should the agent know?"
       consequence =
         "The agent at work reads this at its next turn and goes on with it. It can't be taken back. It approves nothing."
+    case .stop:
+      (button, key, confirm, tone) = ("Stop the agent…", "p", "Stop the agent", .danger)
+      title = "Stop the agent at work?"
+      consequence = "The item then waits for you, without a limit. You can let it go on or end it."
     case .resume:
       (button, key, confirm) = ("Let it go on…", "g", "Let it go on")
       title = "Let the stopped work go on?"

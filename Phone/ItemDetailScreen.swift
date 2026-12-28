@@ -128,17 +128,22 @@ struct ItemDetailScreen: View {
   @ViewBuilder
   private func itemActions(_ item: WorkItem, status: ItemStatus) -> some View {
     let offers = desk.offers(.item(itemID))
-    if !item.status.offers.isEmpty {
+    if !item.status.offers.isEmpty || offers.contains(.stop) {
       SectionHeading(title: "What you can do")
-      if !command.isAvailable || (!command.offers(.resume) && !command.offers(.cancel)) {
+      if !command.isAvailable || (!command.offers(.stop) && !command.offers(.resume) && !command.offers(.cancel)) {
         Text("This action is not offered from here. Use the terminal.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
-      } else if status.offers.isEmpty {
+      } else if status.offers.isEmpty, !offers.contains(.stop) {
         Text("Refresh first before taking action on old data.").factoryFont(.detail).foregroundStyle(theme.text(.attention))
       } else if command.problem != nil || command.state.isUnsettled {
         Text("What you sent last is not settled yet. It stands below.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
       } else if command.state != .ready {
         Text("First read the result below and tap OK.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
       } else {
+        if offers.contains(.stop) {
+          Button("Stop the agent…") {
+            desk.confirm(.command(.stop), about: .item(itemID))
+          }.buttonStyle(PhoneButtonStyle(.danger))
+        }
         if offers.contains(.resume) {
           Button("Let stopped run go on…") {
             desk.confirm(.command(.resume), about: .item(itemID))

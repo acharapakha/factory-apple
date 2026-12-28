@@ -9,6 +9,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor func testItem() throws { try check("item") }
   @MainActor func testConversation() throws { try check("conversation") }
   @MainActor func testInstruction() throws { try check("instruction") }
+  @MainActor func testStop() throws { try check("stop") }
   @MainActor func testRequest() throws { try check("request") }
   @MainActor func testDecision() throws { try check("decision") }
   @MainActor func testSignIn() throws { try check("sign-in") }
@@ -45,6 +46,11 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       ready: "Send to agent",
       texts: ["Send to agent", "Ticket title, \"Search by postcode*", "The agent at work reads this*"],
       controls: ["Go back", "Your instruction", "Send to agent"]),
+    Screen(
+      name: "stop", arguments: ["-scenario", "everyday", "-open", "item:item-40"], taps: ["Stop the agent…"],
+      ready: "The item then waits for you, without a limit. You can let it go on or end it.",
+      texts: ["Stop the agent", "Ticket title, \"Search by postcode*", "The item then waits*"],
+      controls: ["Go back", "Stop the agent"]),
     // The top of the same page: only what is in sight is judged by its colors.
     Screen(
       name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [], ready: "Critical change",

@@ -582,6 +582,10 @@ enum Wire {
     let target: DeskTarget
   }
 
+  struct StopWork: Codable, Sendable {
+    let runId: RunId
+  }
+
   struct SubmitApprovalDecision: Codable, Sendable {
     let expectedDigest: Digest
     let decision: Open<Decision>
@@ -1651,6 +1655,9 @@ extension Wire {
   }
   static func resumeWork(projectId: String, id: String, command: UUID, expectedRevision: String, payload: ResumeWork) -> Write<ResumeWork> {
     Write(operation: "ResumeWork", path: "/v1/projects/\(segment(projectId))/work/\(segment(id))/commands/resume", body: .init(command, "urn:factory:work:ResumeWork:1", expectedRevision, payload))
+  }
+  static func stopWork(projectId: String, id: String, command: UUID, expectedRevision: String? = nil, payload: StopWork) -> Write<StopWork> {
+    Write(operation: "StopWork", path: "/v1/projects/\(segment(projectId))/work/\(segment(id))/commands/stop", body: .init(command, "urn:factory:work:StopWork:1", expectedRevision, payload))
   }
   static func submitApprovalDecision(projectId: String, id: String, command: UUID, expectedRevision: String? = nil, payload: SubmitApprovalDecision) -> Write<SubmitApprovalDecision> {
     Write(operation: "SubmitApprovalDecision", path: "/v1/projects/\(segment(projectId))/approvals/\(segment(id))/responses", body: .init(command, "urn:factory:security:SubmitApprovalDecision:1", expectedRevision, payload))

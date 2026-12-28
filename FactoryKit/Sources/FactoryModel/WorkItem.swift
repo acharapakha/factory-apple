@@ -128,8 +128,11 @@ public struct ItemRecord: Hashable, Sendable {
   public var facts: ItemFacts
   /// Nil when the factory doesn't know the item's state. No command can be sent about it then.
   public var version: ItemVersion?
+  /// The runs that are not over and not being stopped.
+  public var openRuns: [String]
   public init(
-    id: ItemID, ticket: TicketKey, title: String?, startedAt: Date, facts: ItemFacts, version: ItemVersion? = nil
+    id: ItemID, ticket: TicketKey, title: String?, startedAt: Date, facts: ItemFacts, version: ItemVersion? = nil,
+    openRuns: [String] = []
   ) {
     self.id = id
     self.ticket = ticket
@@ -137,6 +140,7 @@ public struct ItemRecord: Hashable, Sendable {
     self.startedAt = startedAt
     self.facts = facts
     self.version = version
+    self.openRuns = openRuns
   }
 }
 

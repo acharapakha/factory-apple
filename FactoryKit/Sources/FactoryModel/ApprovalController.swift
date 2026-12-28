@@ -86,7 +86,7 @@ public final class ApprovalController {
     case .approve: .approved
     case .reject: .denied
     case .withdraw: .withdrawn
-    case .start, .instruct, .resume, .cancel, nil: card.state.value?.end
+    case .start, .instruct, .stop, .resume, .cancel, nil: card.state.value?.end
     }
   }
 

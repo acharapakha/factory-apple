@@ -11,7 +11,16 @@ extension ItemRecord {
   init(_ item: Wire.WorkList.Item) {
     self.init(
       id: ItemID(item.status.itemId), ticket: TicketKey(item.ticket.key), title: item.ticket.title.map(written),
-      startedAt: item.startedAt, facts: ItemFacts(item), version: ItemVersion(item.status))
+      startedAt: item.startedAt, facts: ItemFacts(item), version: ItemVersion(item.status), openRuns: item.status.openRuns)
+  }
+}
+
+extension Wire.WorkStatus {
+  /// Those that the terminal's `stop` would take, without one that is being stopped already.
+  fileprivate var openRuns: [String] {
+    guard case .known(let known) = tasks else { return [] }
+    let over = ["stopping", "stopped", "cancelled", "failed", "superseded", "completed"]
+    return known.items.compactMap(\.run).filter { !over.contains($0.phase.word) }.map(\.runId)
   }
 }
 

@@ -24,6 +24,7 @@ extension FactoryCommand.Kind {
     // Only a factory that gives the text of a ticket compares it at the start. An older one would take any.
     case .start: ["SubmitIntake", "GetTicket", "GetTicketQueue"]
     case .instruct: ["SubmitSteer", "GetWriterConversation"]
+    case .stop: ["StopWork", "GetWorkStatus"]
     case .resume: ["ResumeWork", "GetWorkStatus"]
     case .cancel: ["CancelWork", "GetWorkStatus"]
     }
@@ -35,6 +36,7 @@ extension FactoryCommand.Kind {
     case .withdraw: "urn:factory:human-desk:WithdrawApproval:1"
     case .start: "urn:factory:intake:SubmitIntake:1"
     case .instruct: "urn:factory:work:SubmitSteer:1"
+    case .stop: "urn:factory:work:StopWork:1"
     case .resume: "urn:factory:work:ResumeWork:1"
     case .cancel: "urn:factory:work:CancelWork:1"
     }
@@ -324,6 +326,12 @@ extension HTTPSource {
             .init(
               target: .run(.init(runId: seen.run)), text: text, reviewedThrough: seen.reviewedThrough, supersedes: nil))),
         on: id.rawValue, ["expectedRevision": seen.revision])
+    case .stop(let id, let run):
+      // It names the run, so it can meet no other one. It names no revision: a stop must not wait for a newer look.
+      guard let run else { return .failure(NotReady(why: .notAsShown)) }
+      return ready(
+        Wire.stopWork(projectId: project, id: id.rawValue, command: command.id, payload: .init(runId: run)),
+        on: id.rawValue, [:])
     case .resume(let id, let seen), .cancel(let id, let seen, _):
       let work: Wire.WorkStatus
       do throws(SourceProblem) {

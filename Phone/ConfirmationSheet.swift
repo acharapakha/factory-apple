@@ -30,6 +30,7 @@ struct ConfirmationSheet: View {
     case .command(.start): ("Start ticket", .primary)
     case .command(.cancel): ("End item", .danger)
     case .command(.instruct): ("Send to agent", .primary)
+    case .command(.stop): ("Stop the agent", .danger)
     case .command(.resume): ("Let stopped run go on", .primary)
     case .giveUp: ("Stop asking", .danger)
     }
@@ -151,6 +152,11 @@ struct ConfirmationSheet: View {
       if active.isTooLong(words) {
         Text(Confirmation.tooLongText).factoryFont(.detail).foregroundStyle(theme.text(.attention))
       }
+    case .run:
+      OutsideTitleView(
+        desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
+      Text("The item then waits for you, without a limit. You can let it go on or end it.")
+        .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
     case .item(let item):
       heading(item.ticket.rawValue)
       if let title = item.outsideTitle { OutsideTitleView(title, .bodyStrong) }

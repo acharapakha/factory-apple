@@ -20,7 +20,11 @@
       let id = ItemID("item-\(number)")
       return ItemRecord(
         id: id, ticket: TicketKey("LIB-\(number)"), title: title, startedAt: ago(minutes: started), facts: facts,
-        version: Self.version(1, id, facts))
+        version: Self.version(1, id, facts), openRuns: Self.openRuns(id, facts))
+    }
+    static func openRuns(_ id: ItemID, _ facts: ItemFacts) -> [String] {
+      let isOpen = facts.tasks?.contains { $0.phase == .known(.inTurn) || $0.phase == .known(.awaitingInput) } ?? false
+      return isOpen ? ["run-of-\(id)"] : []
     }
     /// The one run of an item keeps its name.
     static func version(_ revision: Int, _ id: ItemID, _ facts: ItemFacts) -> ItemVersion {
