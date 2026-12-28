@@ -76,8 +76,8 @@ extension Conversation.Entry {
     case .question(_, _, let question):
       switch question {
       case .known(.open): "It waits for your answer. This app can't send one yet."
-      case .known(.answered): "Answered."
-      case .known(.cancelled): "No longer asked."
+      case .known(.answered): "This question is answered."
+      case .known(.cancelled): "The agent no longer asks this."
       case .other: "Unknown whether it still waits for an answer."
       }
     case .unknown: nil

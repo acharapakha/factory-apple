@@ -167,16 +167,12 @@ struct ItemDetailScreen: View {
       } else {
         FactoryCard {
           ForEach(value.entries) { entry in
-            Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
-            if entry.isQuote {
-              QuoteBlock(text: entry.text, source: entry.options.isEmpty ? entry.note : nil)
-            } else {
-              Text(entry.text).factoryFont(.body).fixedSize(horizontal: false, vertical: true)
-            }
-            if !entry.options.isEmpty {
+            VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+              Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
+              if entry.isQuote { QuoteBlock(text: entry.text) } else { Text(entry.text).factoryFont(.body) }
               ForEach(Array(entry.options.enumerated()), id: \.offset) { QuoteBlock(text: "\($0 + 1). \($1)") }
-              if let note = entry.note { Text(note).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
-            }
+              if let note = entry.note { Text(note).factoryFont(.detail).foregroundStyle(theme.textSecondary) }
+            }.fixedSize(horizontal: false, vertical: true)
           }
         }
       }
