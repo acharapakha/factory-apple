@@ -274,7 +274,7 @@ struct AnswerBar: View {
         Words("The text of the ticket can't be read, so it can't be started. \(problem.textOnce)", tone: .danger)
       case .ready, nil: EmptyView()
       }
-    case .command(.withdraw), .command(.resume), .giveUp, nil: EmptyView()
+    case .command(.withdraw), .command(.stop), .command(.resume), .giveUp, nil: EmptyView()
     }
   }
   private var reason: some View { TextField("", text: $words, axis: .vertical).lineLimit(1...4) }
