@@ -5,12 +5,16 @@ name: ci
 #   security  (the workflows themselves)
 #                                          all of them ── ci-ok (the one required check)
 #
-# On a pull request each group runs only when its files changed. A merge doesn't repeat what its pull request has proven
-# for the same files: scripts/already-tested.py says when that is so. Once a week both groups run in any case.
+# On a pull request each group runs only when its files changed. In the merge queue too, compared with the commit that the
+# queue put it on. The queue and main don't repeat what is already proven for the same files: scripts/already-tested.py
+# says when that is so. Once a week both groups run in any case.
 on:
   pull_request:
   push:
     branches: [main]
+  # The commit that the queue would put on main. Only its own run decides whether it gets there.
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "23 4 * * 1"
   # The weekly run, started by hand.
@@ -50,8 +54,10 @@ jobs:
       - id: select
         env:
           EVENT: ${{ github.event_name }}
+          # What the change goes into.
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
           # Only already-tested.py asks GitHub.
-          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GITHUB_TOKEN: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && github.token || '' }}
         run: |
           if [ "$EVENT" = push ]; then
             scripts/already-tested.py mac ios
@@ -61,13 +67,18 @@ jobs:
           neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/(.*\.ts|(test_)?already.tested\.py)$'
           job() {
             # grep ends with 1 when nothing is left, and with 2 when it failed. That must not skip a job.
-            if [ "$EVENT" = pull_request ]; then
+            if [ -f "$RUNNER_TEMP/changed" ]; then
               count=$(grep -czvE "^($neither|$2)" "$RUNNER_TEMP/changed") || [ $? -eq 1 ]
             else count=1; fi
-            if [ "$count" -gt 0 ]; then echo "$1=true"; else echo "$1=false"; fi | tee -a "$GITHUB_OUTPUT"
+            if [ "$count" -eq 0 ]; then echo "$1=false" | tee -a "$GITHUB_OUTPUT"
+            elif [ "$EVENT" = merge_group ]; then scripts/already-tested.py "$1"
+            else echo "$1=true" | tee -a "$GITHUB_OUTPUT"; fi
           }
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
-          if [ "$EVENT" = pull_request ]; then git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changed"; fi
+          if [ "$EVENT" = merge_group ]; then git fetch --quiet --depth=1 origin "$BASE"; fi
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
+            git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed"
+          fi
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
           # The iPhone build also compiles the shared tests.
           job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
