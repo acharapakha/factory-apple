@@ -37,7 +37,7 @@ struct Asking {
       (button, key, confirm) = ("Tell the agent…", "t", "Send to the agent")
       title = "What should the agent know?"
       consequence =
-        "The agent at work reads this at its next turn and goes on with it. It can't be taken back. It approves nothing."
+        "The factory keeps this for the agent's next turn. If the run ends before that, no agent reads it. It can't be taken back. It approves nothing."
     case .resume:
       (button, key, confirm) = ("Let it go on…", "g", "Let it go on")
       title = "Let the stopped work go on?"

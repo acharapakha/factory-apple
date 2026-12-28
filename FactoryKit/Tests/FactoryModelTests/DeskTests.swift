@@ -29,6 +29,8 @@
     private var isUsed = false
     var conversation: Conversation?
     var isPending = false
+    /// The factory has it, and says so only when it is asked later.
+    var isLate = false
     var denied = false
     var incomplete = false
     var keepsNotes = false
@@ -82,7 +84,10 @@
     func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue { try await inner.queue(refresh) }
     func text(of ticket: TicketKey) async throws(SourceProblem) -> TicketAnswer { try await inner.text(of: ticket) }
     nonisolated func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
-    nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool { true }
+    nonisolated let untaken: Set<FactoryCommand.Kind>
+    init(untaken: Set<FactoryCommand.Kind> = []) { self.untaken = untaken }
+    nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool { !untaken.contains(kind) }
+    nonisolated var readsConversations: Bool { true }
     func question(for approval: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion {
       questions += 1
       await pass(.question)
@@ -95,11 +100,15 @@
       await pass(.send)
       if let sendProblem { return .refused(.notSent(sendProblem)) }
       if isPending { return .accepted }
+      if isLate {
+        _ = try await inner.send(command)
+        throw AnswerLost()
+      }
       return try await inner.send(command)
     }
     func outcome(of command: FactoryCommand) async throws(SourceProblem) -> CommandAnswer? {
       lookups += 1
-      return try await inner.outcome(of: command)
+      return isLate ? nil : try await inner.outcome(of: command)
     }
     func unsettled() -> [FactoryCommand] { [] }
     func forget(_: FactoryCommand) -> Bool { !keepsNotes }
@@ -131,7 +140,7 @@
     let id = try #require(desk.confirmation?.id)
     try await until { desk.confirmation?.readiness != .asking }
     desk.hasShownAll(id)
-    #expect(await desk.carryOut(id, kind == .reject ? "No" : ""))
+    #expect(await desk.carryOut(id, [.reject: "No", .instruct: "Words"][kind] ?? ""))
   }
 
   /// Why: an instruction for one agent must not reach the next, nor answer something that the owner has not read.
@@ -146,8 +155,12 @@
     let writer = try #require(conversation.state.value?.writer)
     #expect(desk.offers(item).contains(.instruct))
     desk.confirm(.command(.instruct), about: item)
+    // What is being answered has to be on the screen, and for whom it is.
+    #expect(desk.confirmation?.said == conversation.state.value?.entries && desk.confirmation?.isComplete("Go on") == false)
+    desk.hasShownAll(try #require(desk.confirmation?.id))
     let first = try #require(desk.confirmation)
     #expect(!first.isComplete(" \n") && !first.isComplete(String(repeating: "é", count: 32_769)))
+    #expect(!first.isComplete("Keep\0search") && first.problem(with: "Keep\0search") != nil)
     #expect(await !desk.carryOut(first.id, " "))
     // News of the board takes nothing of what is being written.
     await source.rename()
@@ -162,6 +175,7 @@
     // Something is said elsewhere while the next one is being written.
     desk.confirm(.command(.instruct), about: item)
     let second = try #require(desk.confirmation?.id)
+    desk.hasShownAll(second)
     let now = conversation.state.value?.writer
     _ = try await source.inner.send(FactoryCommand(.instruct("item-40", seen: now, text: "From the phone")))
     await conversation.refresh()
@@ -174,26 +188,34 @@
     #expect(!desk.offers(.item("item-38")).contains(.instruct))
   }
 
-  /// Why: a question can come in the moment before the button is pressed, and nobody has seen it then.
-  @MainActor @Test func aNewQuestionIsReadBeforeTheNextInstruction() async throws {
+  /// Why: a conversation of an archived project can be read, and nothing can be said there.
+  @MainActor @Test func aConversationIsReadWhereNothingCanBeSaid() async throws {
+    let desk = try await desk(Held(untaken: [.instruct]), .item("item-40"))
+    await desk.conversation("item-40")?.refresh()
+    #expect(desk.conversation("item-40")?.state.value?.entries.isEmpty == false)
+    #expect(!desk.offers(.item("item-40")).contains(.instruct))
+  }
+
+  /// Why: the end of an instruction can be known only later, and what was read before that is old then.
+  @MainActor @Test func aLateReceiptMakesTheConversationOld() async throws {
     let source = Held()
     let item = FactoryDesk.Subject.item("item-40")
     let desk = try await desk(source, item)
-    await desk.conversation("item-40")?.refresh()
-    let asked = Conversation.Entry(id: "q", .question("Which one?", options: ["A", "B"], .known(.open)))
-    await source.set {
-      $0.conversation = .init(
-        writer: .init(run: "run-2", revision: "9", reviewedThrough: 9),
-        entries: [.init(id: "a", .instruction("Hello", .known(.received))), asked])
-    }
-    await desk.conversation("item-40")?.refresh()
-    desk.confirm(.command(.instruct), about: item)
-    let shown = try #require(desk.confirmation)
-    #expect(shown.questions == [asked] && shown.facts == .writer(.init(run: "run-2", revision: "9", reviewedThrough: 9)))
-    #expect(!shown.isComplete("Go on") && shown.isTooLong(String(repeating: "é", count: 32_769)))
-    #expect(await !desk.carryOut(shown.id, "Go on"))
-    desk.hasShownAll(shown.id)
-    #expect(desk.confirmation?.isComplete("Go on") == true)
+    let conversation = try #require(desk.conversation("item-40"))
+    await conversation.refresh()
+    let before = try #require(conversation.state.value)
+    await source.set { ($0.isLate, $0.conversation) = (true, before) }
+    try await yes(desk, .instruct, item)
+    #expect(desk.command(item)?.state.isUnsettled == true && conversation.state.isFresh)
+    await source.set { ($0.isLate, $0.conversation) = (false, nil) }
+    await source.hold(.conversation)
+    await desk.command(item)?.ask()
+    #expect(await desk.command(item)?.dismiss() == true)
+    #expect(!conversation.state.isFresh && !desk.offers(item).contains(.instruct))
+    try await until { await source.isWaiting(.conversation) }
+    await source.letOne(.conversation)
+    try await until { desk.offers(item).contains(.instruct) }
+    #expect(conversation.state.value?.entries.last?.text == "Words")
   }
 
   /// Why: an answer that was asked for before the instruction shows a conversation without it, and calls it new.
@@ -205,6 +227,7 @@
     await conversation.refresh()
     desk.confirm(.command(.instruct), about: item)
     let id = try #require(desk.confirmation?.id)
+    desk.hasShownAll(id)
     await source.hold(.conversation)
     let early = Task { await conversation.refresh() }
     try await until { await source.isWaiting(.conversation) }

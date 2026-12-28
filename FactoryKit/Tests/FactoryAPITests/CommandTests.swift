@@ -351,6 +351,9 @@ extension LocalServer {
   // A factory without the conversation can't say who would read it.
   let old = try connect(server.address, folder(), everything.subtracting(["GetWriterConversation"]))
   #expect(!old.takes(.instruct) && old.takes(.cancel))
+  // An archived project is there to be read.
+  let archived = try connect(server.address, desk.folder.url, ["GetWriterConversation", "GetCommand"])
+  #expect(archived.readsConversations && !archived.takes(.instruct))
 }
 
 /// Why: the agent's words come from outside, and the factory names only the number of the option that was chosen.

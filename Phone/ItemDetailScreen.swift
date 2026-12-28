@@ -159,6 +159,9 @@ struct ItemDetailScreen: View {
       SectionHeading(title: "Conversation with the agent")
       FactoryBanner(tone: .attention, title: "Conversation could not be read", message: problem.text)
       Button("Try again") { Task { await conversation.refresh() } }.buttonStyle(PhoneButtonStyle(.secondary))
+    } else if case .loading = conversation.state {
+      SectionHeading(title: "Conversation with the agent")
+      LoadingCard("Reading the conversation…")
     } else if let value = conversation.state.value, !value.isEmpty {
       SectionHeading(title: "Conversation with the agent")
       if board.state.isFresh {

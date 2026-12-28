@@ -121,6 +121,7 @@
       }
       nonisolated func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
       nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool { kinds.contains(kind) }
+      nonisolated var readsConversations: Bool { true }
       func question(for approval: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion {
         try await inner.question(for: approval, digest: digest)
       }

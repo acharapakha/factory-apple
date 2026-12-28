@@ -111,6 +111,7 @@
         return stream
       }
       nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool { true }
+      nonisolated var readsConversations: Bool { true }
       func question(for a: ApprovalID, digest d: Digest) async throws(SourceProblem) -> ApprovalQuestion {
         if questions != answered { overlap = true }
         questions += 1

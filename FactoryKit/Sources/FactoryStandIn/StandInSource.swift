@@ -145,6 +145,7 @@
     // MARK: Commands
 
     public nonisolated func takes(_: FactoryCommand.Kind) -> Bool { true }
+    public nonisolated var readsConversations: Bool { true }
 
     public func question(for approval: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion {
       try await answer()

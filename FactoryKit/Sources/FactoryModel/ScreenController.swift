@@ -127,10 +127,12 @@ public final class ScreenController<Value: Sendable> {
     await asked.value
   }
 
-  /// Asks once more after what is under way: an answer to a question from before a command says nothing about it.
-  func refreshAnew() async {
-    await question?.value
-    await refresh()
+  /// Something was changed. What is known, and the answer to a question from before that, says nothing about it.
+  func outdate() {
+    question?.cancel()
+    question = nil
+    isAsking = false
+    answer.apply(.clock(.distantFuture))
   }
 
   /// Marks an answer that has become old. `run` does this by itself.

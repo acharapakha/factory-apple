@@ -40,7 +40,7 @@
           (
             [
               "Conversation with the agent", "The agent asks", "“Should a postcode*", "The agent has read this.",
-              "What should the agent know?", "The agent at work reads this*",
+              "What should the agent know?", "The factory keeps this for the agent*",
             ], ["Your instruction", "Go back", "Send to the agent"]
           )
         case .decision:

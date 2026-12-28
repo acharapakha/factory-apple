@@ -43,7 +43,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(
       name: "instruction", arguments: ["-scenario", "everyday", "-open", "item:item-40"], taps: ["Tell the agent…"],
       ready: "Send to agent",
-      texts: ["Send to agent", "Ticket title, \"Search by postcode*", "The agent at work reads this*"],
+      texts: ["Send to agent", "Ticket title, \"Search by postcode*", "The factory keeps this for the agent*"],
       controls: ["Go back", "Your instruction", "Send to agent"]),
     // The top of the same page: only what is in sight is judged by its colors.
     Screen(

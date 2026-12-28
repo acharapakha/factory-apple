@@ -19,8 +19,6 @@ public final class FactoryDesk {
   private var commands: [Subject: CommandController] = [:]
   /// Of the items that are open. None for a factory that takes no instruction.
   private var conversations: [ItemID: ScreenController<Conversation>] = [:]
-  /// For whom the last instruction was. What is known is from before it for as long as it says the same.
-  private var instructed: [ItemID: Conversation.Writer] = [:]
   /// A ticket that is started is no longer listed. Each is of the time before the next loss of access.
   private var tickets: [TicketKey: (ticket: TicketQueue.Ticket, losses: Int)] = [:]
   /// What the owner has read to its end, so that the next confirmation can say what is different.
@@ -78,8 +76,8 @@ public final class FactoryDesk {
       if approvals[id] == nil { return false }
     case .ticket, .item:
       if case .ticket(let key) = subject { tickets[key] = ticket(key).map { ($0, source.boardReads.losses) } }
-      if commands[subject] == nil { commands[subject] = CommandController(source, about: subject) }
-      if case .item(let id) = subject, conversations[id] == nil, source.takes(.instruct) {
+      if commands[subject] == nil { commands[subject] = controller(about: subject) }
+      if case .item(let id) = subject, conversations[id] == nil, source.readsConversations {
         conversations[id] = .conversation(about: id, source)
       }
     }
@@ -93,8 +91,18 @@ public final class FactoryDesk {
     tidy()
   }
 
+  private func controller(about subject: Subject) -> CommandController {
+    let made = CommandController(source, about: subject)
+    made.whenAnswered = { [weak self] command in
+      guard case .instruct(let id, _, _) = command.action, let conversation = self?.conversations[id] else { return }
+      conversation.outdate()
+      Task { await conversation.refresh() }
+    }
+    return made
+  }
+
   public func approval(_ id: ApprovalID) -> ApprovalController? { approvals[id] }
-  /// What was said to the agent of an open item. Its page starts `run()`. Nil where nothing can be said.
+  /// What was said to the agent of an open item. Its page starts `run()`. Nil where the factory gives none.
   public func conversation(_ id: ItemID) -> ScreenController<Conversation>? { conversations[id] }
   /// Nil for what is neither opened nor outstanding.
   public func command(_ subject: Subject) -> CommandController? {
@@ -147,7 +155,7 @@ public final class FactoryDesk {
     for (subject, command) in commands where pages[subject] == nil && command.state == .ready {
       commands[subject] = nil
       if case .ticket(let key) = subject { tickets[key] = nil }
-      if case .item(let id) = subject { (conversations[id], instructed[id]) = (nil, nil) }
+      if case .item(let id) = subject { conversations[id] = nil }
     }
   }
   func follow() async {
@@ -179,7 +187,7 @@ public final class FactoryDesk {
         Task { await approval.card.refresh() }
       }
     } else if commands[subject] == nil {
-      commands[subject] = CommandController(source, about: subject)
+      commands[subject] = controller(about: subject)
     }
     self.command(subject)?.takeUp(command, why)
   }
@@ -219,7 +227,7 @@ public final class FactoryDesk {
       }
     let offers = Set(actions.filter { command.offers($0, board, queue) }.map(\.kind))
     guard case .item(let id) = subject, let conversation = conversations[id], command.state == .ready, command.problem == nil,
-      conversation.state.isFresh(at: conversation.now()), let writer = conversation.state.value?.writer, instructed[id] != writer
+      conversation.state.isFresh(at: conversation.now()), conversation.state.value?.writer != nil, source.takes(.instruct)
     else { return offers }
     return offers.union([.instruct])
   }
@@ -230,13 +238,12 @@ public final class FactoryDesk {
     guard let facts = facts(what, subject) else { return }
     let isApproval = what == .command(.approve)
     let asks = isApproval || what == .command(.start)
+    let isInstruction = what == .command(.instruct)
     var mine = Confirmation(
-      what: what, subject: subject, facts: facts, readiness: asks ? .asking : .ready(needsCode: false), isRead: !asks)
-    // They can have come in the moment before, so they stand beside the yes.
-    if what == .command(.instruct), case .item(let id) = subject {
-      mine.questions = conversations[id]?.state.value?.newQuestions ?? []
-      mine.isRead = mine.questions.isEmpty
-    }
+      what: what, subject: subject, facts: facts, readiness: asks ? .asking : .ready(needsCode: false),
+      isRead: !asks && !isInstruction)
+    // Something can have come in the moment before, so all of it stands beside the yes.
+    if isInstruction, case .item(let id) = subject { mine.said = conversations[id]?.state.value?.entries ?? [] }
     confirmation = mine
     if what == .command(.start), case .ticket(let key) = subject { Task { await read(key, for: mine.id) } }
     guard isApproval, case .approval(let id) = subject, case .request(let digest, _) = facts else { return }
@@ -421,10 +428,7 @@ public final class FactoryDesk {
     } else {
       await command.send(action)
     }
-    if case .instruct(let id, let writer, _) = action {
-      if case .done = command.state { instructed[id] = writer }
-      await conversations[id]?.refreshAnew()
-    }
+    if case .instruct(let id, _, _) = action { await conversations[id]?.refresh() }
     await board.refresh()
     if case .ticket(let key) = confirmation.subject {
       await queue.refresh()

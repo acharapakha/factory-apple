@@ -30,12 +30,12 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   public let subject: FactoryCommand.Subject
   public let facts: Facts
   public internal(set) var readiness: Readiness
-  /// Whether all that has to be read before this very yes was on the screen. An approval and a start ask for that.
+  /// Whether all that has to be read before this very yes was on the screen. An approval, a start and an instruction ask for that.
   public internal(set) var isRead: Bool
   /// What the ticket says that is to be started. Nil until the factory has said it.
   public internal(set) var text: TicketText?
-  /// What the agent has asked and the owner has not answered, as it was when this was made.
-  public internal(set) var questions: [Conversation.Entry] = []
+  /// What was said to the agent and by it, as it was when this was made. An instruction is an answer to all of it.
+  public internal(set) var said: [Conversation.Entry] = []
   /// What is different since the owner has read this ticket before.
   public internal(set) var changes: [String] = []
   /// Why the button is off as long as that is not so.
@@ -45,15 +45,17 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   public func isComplete(_ words: String) -> Bool {
     guard isRead, case .ready(let needsCode) = readiness else { return false }
     let words = Self.trimmed(words)
-    if isTooLong(words) { return false }
+    if problem(with: words) != nil { return false }
     return !words.isEmpty || !(needsCode || what == .command(.reject) || what == .command(.instruct))
   }
 
-  /// Whether the factory would refuse an instruction for its length alone.
-  public func isTooLong(_ words: String) -> Bool {
-    what == .command(.instruct) && Self.trimmed(words).utf8.count > Conversation.longest
+  /// Why the factory would refuse this instruction whatever was said before. The text would be lost then.
+  public func problem(with words: String) -> String? {
+    guard what == .command(.instruct) else { return nil }
+    let words = Self.trimmed(words)
+    if words.utf8.count > Conversation.longest { return "This is too long to send. The factory takes 64 KB at most." }
+    return words.unicodeScalars.contains("\0") ? "This holds a character that can't be sent. Type the text anew." : nil
   }
-  public static let tooLongText = "This is too long to send. The factory takes 64 KB at most."
 
   static func trimmed(_ words: String) -> String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
   func action(_ words: String) -> FactoryCommand.Action? {

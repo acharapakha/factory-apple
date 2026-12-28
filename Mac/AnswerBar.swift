@@ -86,7 +86,7 @@ struct Answer: Equatable {
     case .withdraw:
       ("You took the approval back", "It no longer holds. When the factory asks anew, that stands at the side.")
     case .start: ("The factory has taken this ticket", "Its item on the board shows how the work goes.")
-    case .instruct: ("Your instruction is recorded", "The agent gets it at its next turn. This page shows when it has read it.")
+    case .instruct: ("Your instruction is recorded", "It waits for the agent's next turn. This page shows when the agent has it.")
     case .resume: ("The factory lets the work go on", "This page shows what happens now.")
     case .cancel: ("The factory ends this item", "What still runs is stopped first. This page shows when it has ended.")
     }
@@ -233,7 +233,7 @@ struct AnswerBar: View {
           .factoryRead(reading)
         } else if case .writer(let writer) = confirming.facts {
           VStack(alignment: .leading, spacing: FactorySpacing.md) {
-            ForEach(confirming.questions) { SaidEntry(entry: $0) }
+            ForEach(confirming.said) { SaidEntry(entry: $0) }
             Words("\(text.consequence) It goes to run \(writer.run).")
           }
           .factoryRead(reading)
@@ -264,7 +264,7 @@ struct AnswerBar: View {
     case .command(.reject): field("Why (needed)") { reason }
     case .command(.instruct):
       field("Your instruction") { reason }
-      if confirming?.isTooLong(words) == true { Words(FactoryModel.Confirmation.tooLongText, .detail, tone: .attention) }
+      if let problem = confirming?.problem(with: words) { Words(problem, .detail, tone: .attention) }
     case .command(.cancel): field("Why (if you want to say it)") { reason }
     case .command(.start):
       switch confirming?.readiness {

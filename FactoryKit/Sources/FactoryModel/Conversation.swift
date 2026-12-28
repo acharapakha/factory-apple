@@ -36,15 +36,6 @@ public struct Conversation: Hashable, Sendable {
 
   /// Whether there is anything to show or to do.
   public var isEmpty: Bool { writer == nil && entries.isEmpty }
-  /// What the agent has asked since the owner last said something. It has to be read before the next instruction.
-  public var newQuestions: [Entry] {
-    entries.reversed().prefix {
-      switch $0.said {
-      case .instruction, .choice: false
-      case .question, .unknown: true
-      }
-    }.reversed()
-  }
   /// The bytes that the factory keeps of one whole conversation, so no instruction can be longer.
   static let longest = 65_536
 }

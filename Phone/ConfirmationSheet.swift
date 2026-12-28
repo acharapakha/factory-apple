@@ -141,15 +141,17 @@ struct ConfirmationSheet: View {
       VStack(alignment: .leading, spacing: FactorySpacing.lg) {
         OutsideTitleView(
           desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
-        ForEach(active.questions) { SaidEntry(entry: $0) }
-        Text("The agent at work reads this at its next turn and goes on with it. It can't be taken back. It approves nothing.")
-          .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
+        ForEach(active.said) { SaidEntry(entry: $0) }
+        Text(
+          "The factory keeps this for the agent's next turn. If the run ends before that, no agent reads it. It can't be taken back. It approves nothing."
+        )
+        .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
         FactoryKeyValueRow("Run", value: writer.run, monospacedValue: true)
       }
       .factoryRead(reading)
       PhoneField(label: "Your instruction", prompt: "What should the agent know?", text: $words)
-      if active.isTooLong(words) {
-        Text(Confirmation.tooLongText).factoryFont(.detail).foregroundStyle(theme.text(.attention))
+      if let problem = active.problem(with: words) {
+        Text(problem).factoryFont(.detail).foregroundStyle(theme.text(.attention))
       }
     case .item(let item):
       heading(item.ticket.rawValue)

@@ -66,6 +66,8 @@ extension HTTPSource {
     saved != nil && (kind.operations + ["GetCommand"]).allSatisfy(operations.contains)
   }
 
+  public nonisolated var readsConversations: Bool { operations.contains("GetWriterConversation") }
+
   /// Begins a confirmation. This decides nothing, so it is not kept: the next one replaces it.
   public func question(for id: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion {
     guard takes(.approve) else { throw .gone }
