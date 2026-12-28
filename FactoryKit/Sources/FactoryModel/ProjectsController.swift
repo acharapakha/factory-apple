@@ -102,6 +102,8 @@ public final class ProjectsController {
   /// The requests whose answers were lost, until the factory is known to have them or not. The same content is never sent under a second ID.
   @ObservationIgnored private var unanswered: [ProjectRequest] = []
   public private(set) var control = ProjectControlState.none
+  /// Whether an app shows the page over its screens.
+  public var isShown = false
   @ObservationIgnored private let source: any ProjectsSource
 
   public init(_ source: any ProjectsSource, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -115,8 +117,10 @@ public final class ProjectsController {
   public var takesRequests: Bool { isOffered && list.state.isFresh(at: list.now()) && list.state.value?.closed == nil }
   public var canAdd: Bool { takesRequests && addition.isOpen && form.problems.isEmpty }
 
-  /// The row of the request that the factory has.
-  public var added: ProjectRow? { if case .taken(let request) = addition { listed(request) } else { nil } }
+  /// The row of the request that the factory has, also in an old answer: what was refused stays refused.
+  public var added: ProjectRow? {
+    if case .taken(let request) = addition { list.state.value?.rows.first { $0.request == request.id } } else { nil }
+  }
 
   /// A view starts it with `.task`.
   public func run() async {
@@ -166,8 +170,15 @@ public final class ProjectsController {
     guard takesRequests, let control = ProjectControl(action, row) else { return }
     self.control.apply(.ask(control))
   }
-  public func confirm() async {
-    guard case .asking(let control) = control, self.control.apply(.confirm) else { return }
+  /// What the owner is being asked about.
+  public var asked: ProjectControl? { if case .asking(let control) = control { control } else { nil } }
+  /// The question has ended when this returns, so nothing that closes it afterwards takes the yes back.
+  @discardableResult
+  public func confirm() -> Task<Void, Never>? {
+    guard case .asking(let control) = control, self.control.apply(.confirm) else { return nil }
+    return Task { await send(control) }
+  }
+  private func send(_ control: ProjectControl) async {
     do throws(AnswerLost) {
       self.control.apply(.answered(control.id, try await source.control(control)))
     } catch {
@@ -177,6 +188,8 @@ public final class ProjectsController {
     await list.refresh()
   }
   public func dismiss() { control.apply(.dismiss) }
+  /// The question went away, with an answer or without one. Without one that is a no.
+  public func closeQuestion() { if asked != nil { dismiss() } }
 
   /// After each answer of the list, as long as the page is there.
   private func settle() async {

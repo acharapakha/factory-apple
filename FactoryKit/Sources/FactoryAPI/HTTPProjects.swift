@@ -113,17 +113,25 @@ actor HTTPProjects: ProjectsSource {
   }
 }
 
+/// Somebody else's text for one line. No name, repository or team that the factory takes is as long as the limit.
+private func line(_ text: String) -> String {
+  let (text, limit) = (written(text), 200)
+  let scalars = text.unicodeScalars
+  return scalars.count > limit ? String(scalars.prefix(limit)) + "…" : text
+}
+
 extension ProjectRow {
   fileprivate init(_ row: Wire.InstanceProjects.Project, id: String, isControlled: Bool) {
     self.init(
-      id: id, name: row.name, project: row.projectId, revision: row.revision, isControlled: isControlled,
-      request: row.requestId.flatMap(UUID.init), changeOf: row.changeOf, repository: row.repository, team: row.linearTeam,
+      id: id, name: line(row.name), project: row.projectId, revision: row.revision, isControlled: isControlled,
+      request: row.requestId.flatMap(UUID.init), changeOf: row.changeOf, repository: row.repository.map(line),
+      team: row.linearTeam.map(line),
       state: Open(row.state.word), since: row.since,
       problem: row.problem.map { problem in
         Problem(
-          code: problem.code.word, step: problem.step.word, subject: problem.subject,
+          code: problem.code.word, step: problem.step.word, subject: problem.subject.map(line),
           ticket: problem.ticket.map { TicketKey($0) },
-          teams: (problem.matches ?? []).map { Team(key: $0.key, name: $0.name) })
+          teams: (problem.matches ?? []).map { Team(key: line($0.key), name: line($0.name)) })
       })
   }
 }

@@ -14,6 +14,18 @@ nonisolated final class PhoneUITests: XCTestCase {
     element.tap()
   }
 
+  /// Taps the middle of what the bar at the top and the result at the bottom leave free of it. Why: a tap near its upper
+  /// edge once met the bar, and nothing opened.
+  @MainActor private func tapWhatIsFree(
+    of button: XCUIElement, below bar: XCUIElement, above result: XCUIElement, in app: XCUIApplication
+  ) {
+    let padding: CGFloat = 12
+    let frame = button.frame
+    let top = max(frame.minY, bar.frame.maxY), bottom = min(frame.maxY, result.frame.minY - padding)
+    XCTAssertGreaterThanOrEqual(bottom - top, 20, "Covered: \(frame), \(bar.frame), \(result.frame)")
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + bottom) / 2)).tap()
+  }
+
   @MainActor private func leaveAndReturn(_ app: XCUIApplication) {
     XCUIDevice.shared.press(.home)
     XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
@@ -68,14 +80,17 @@ nonisolated final class PhoneUITests: XCTestCase {
       NSPredicate(format: "label BEGINSWITH 'Approve request approval-41' AND label CONTAINS 'second factor'")
     ).firstMatch
     tap(entry)
-    // In the largest text the result at the bottom covers this button until the page is scrolled, and perhaps its middle.
+    // In the largest text the result at the bottom covers this button until the page is scrolled. The finger rests before
+    // it lifts, or the page would run on and take the button under the bar.
     let work = app.buttons["Open work item"]
     XCTAssertTrue(work.waitForExistence(timeout: 10))
     for _ in 0..<4 where work.frame.minY > app.frame.midY * 0.8 {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        .press(
+          forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+          withVelocity: .default, thenHoldForDuration: 0.3)
     }
-    work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    tapWhatIsFree(of: work, below: app.navigationBars["Decision"], above: app.staticTexts["Done"].firstMatch, in: app)
     tap(menu)
     tap(entry)
     XCTAssertTrue(result.waitForExistence(timeout: 10))

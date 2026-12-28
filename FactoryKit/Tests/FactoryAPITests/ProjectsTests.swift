@@ -107,6 +107,23 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
   #expect(server.questions.contains { $0.path == "/v1/instance/projects" })
 }
 
+/// Why: every place that shows a name would have to clean it, and the alert and VoiceOver had it as it came.
+@Test func textOfOthersIsCleanAndShortWhereverItIsShown() async throws {
+  let hall = Hall()
+  let server = try await hall.serve()
+  let source = try await connect(server)
+  let (bad, long) = (#"a\u202eb\nc"#, String(repeating: "x", count: 300))
+  let problem = #"{"step":"checking","code":"team_ambiguous","subject":"\#(bad)","matches":[{"key":"\#(bad)","name":"\#(bad)"}]}"#
+  let row = #"{"name":"\#(bad)","repository":"\#(bad)","linearTeam":"\#(bad)","state":"refused","problem":\#(problem)}"#
+  let other = #"{"name":"\#(long)","state":"ready"}"#
+  hall.set { $0.list = Data(#"{"acceptsProjects":true,"projects":[\#(row),\#(other)]}"#.utf8) }
+  let rows = try await source.projects().rows
+  let team = try #require(rows[0].problem?.teams.first)
+  let shown = [rows[0].name, rows[0].repository, rows[0].team, rows[0].problem?.subject, team.key, team.name]
+  #expect(shown == Array(repeating: #"a\u{202e}b\u{a}c"#, count: 6))
+  #expect(rows[1].name == String(repeating: "x", count: 200) + "…")
+}
+
 @Test func aProjectIsAskedForAsTheContractSays() async throws {
   let hall = Hall()
   let server = try await hall.serve()
@@ -200,6 +217,8 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
     return
   }
   let page = try #require(session.projects)
+  // Without a project it is what is shown, so it can't come over itself.
+  #expect(session.projectsToShow == nil)
   await #expect(throws: SourceProblem.gone) { try await session.open(project: "proj-2") }
   // The first one opens by itself.
   hall.set { $0.projects = ["proj-1"] }
@@ -219,7 +238,7 @@ private let request = ProjectRequest(id: UUID(), repository: "acme/docs", team: 
     }
     #expect(settings.string(forKey: "factoryProject") == id)
   }
-  #expect(session.projects === page)
+  #expect(session.projects === page && session.projectsToShow === page)
   #expect(await session.signOut())
   #expect(session.projects == nil)
 

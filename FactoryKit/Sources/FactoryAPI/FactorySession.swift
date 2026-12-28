@@ -52,6 +52,18 @@ public final class FactorySession {
   public private(set) var state = State.opening
   /// The page with all projects of the factory. It lives as long as this sign-in, also when no project can be opened.
   public private(set) var projects: ProjectsController?
+  /// The same page where it may stand over what is shown. Without any project it is what is shown.
+  public var projectsToShow: ProjectsController? {
+    switch state {
+    case .open: projects
+    case .choosing(let choice) where !choice.isEmpty: projects
+    default: nil
+    }
+  }
+  /// The project on the screens.
+  public var openProject: String? { if case .open = state { source?.project } else { nil } }
+  /// The project that the factory is just being asked for, to open it. Until it answers, no other one can be opened.
+  public private(set) var opening: String?
   /// Shown one by one, from the first. Each stays noted until the owner has seen it.
   public private(set) var ends: [End] = []
   /// An end that the owner has read and that this device can't put away now. It stays, and OK can be pressed again.
@@ -183,15 +195,21 @@ public final class FactorySession {
     await enter([project], connection)
   }
 
-  /// Opens another project, also one that was added since the sign-in. What was sent to the one before stays noted.
+  /// Opens another project, also one that was added since the sign-in. What was sent to the one before stays noted. The
+  /// page with the projects closes only here, with the switch.
   public func open(project id: String) async throws(SourceProblem) {
     switch state {
     case .open, .choosing: break
     default: return
     }
-    guard let connection else { return }
+    guard let connection, opening == nil else { return }
     let mine = turn
-    let found = try await HTTPSource.discover(connection.transport)
+    let found: FactoryOffer
+    do {
+      opening = id
+      defer { opening = nil }
+      found = try await HTTPSource.discover(connection.transport)
+    }
     guard turn == mine, connection.login === self.connection?.login else { return }
     guard let project = found.projects.first(where: { $0.id == id }) else { throw .gone }
     turn += 1
@@ -199,6 +217,7 @@ public final class FactorySession {
     let (entered, saved) = (turn, source?.saved)
     (source, desk, ends, stuck, stuckEnd, passedUnclear) = (nil, nil, [], nil, nil, false)
     state = .entering
+    projects?.isShown = false
     settings.set(id, forKey: Self.projectKey)
     // A late answer writes nothing any more. Its note is there, and the next time in this project asks for the receipt.
     // This waits for a note that is just being written, and a sign-out waits for this.

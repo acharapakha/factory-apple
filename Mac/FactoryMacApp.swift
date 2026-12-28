@@ -15,6 +15,8 @@ struct FactoryMacApp: App {
   #if DEBUG
     /// The made-up factory, when the app is started with `-scenario <name>`.
     @State private var standIn = Scenario.fromLaunch.map { FactoryDesk(StandInSource($0)) }
+    /// Its page with the projects, with `-projects <name>`.
+    @State private var standInProjects = ProjectsScenario.fromLaunch.map { ProjectsController(StandInProjects($0)) }
   #endif
   @AppStorage("theme") private var theme = FactoryThemeID.solarizedDark
   @AppStorage("textSize") private var textSize = 0
@@ -31,7 +33,7 @@ struct FactoryMacApp: App {
     }
     .defaultSize(width: 1_180, height: 780)
     .commands {
-      DeskCommands()
+      DeskCommands(projects: session.projectsToShow)
       CommandGroup(before: .toolbar) {
         Picker("Theme", selection: $theme) {
           ForEach(FactoryThemeID.allCases) { Text($0.displayName).tag($0) }
@@ -46,13 +48,20 @@ struct FactoryMacApp: App {
   /// The only place that knows which factory the screens show.
   @ViewBuilder private var screens: some View {
     #if DEBUG
-      if let standIn { DeskWindow(standIn) } else { real }
+      if let standInProjects {
+        ProjectsPage(standInProjects, current: "project-library-map", close: {}) { _ in nil }
+      } else if let standIn {
+        DeskWindow(standIn)
+      } else {
+        real
+      }
     #else
       real
     #endif
   }
   private var real: some View {
-    FactoryGate(session) { DeskWindow($0) }
+    // The window keeps its desk, so another project needs another window.
+    FactoryGate(session) { DeskWindow($0).id(ObjectIdentifier($0)) }
   }
 }
 
@@ -65,6 +74,7 @@ struct DeskWindow: View {
 
 /// The menu entries for the desk in front. Before the owner is signed in there is none.
 private struct DeskCommands: Commands {
+  let projects: ProjectsController?
   @FocusedValue(Desk.self) private var desk
   var body: some Commands {
     CommandGroup(before: .toolbar) {
@@ -74,6 +84,7 @@ private struct DeskCommands: Commands {
         Button("Ask Again") { Task { await desk?.refresh() } }.keyboardShortcut("r")
       }
       .disabled(desk == nil)
+      Button("Projects") { projects?.isShown = true }.keyboardShortcut("3").disabled(projects == nil)
       Divider()
     }
   }
