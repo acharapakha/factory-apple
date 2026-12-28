@@ -49,8 +49,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Two commits: HEAD^1 is what the pull request goes into.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          # Two commits: HEAD^1 is what a pull request goes into, and what main had before a merge.
+          fetch-depth: 2
       - id: select
         env:
           EVENT: ${{ github.event_name }}
@@ -59,10 +59,6 @@ jobs:
           # Only already-tested.py asks GitHub.
           GITHUB_TOKEN: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && github.token || '' }}
         run: |
-          if [ "$EVENT" = push ]; then
-            scripts/already-tested.py mac ios
-            exit
-          fi
           # Files that neither app nor its tests are made of. Everything else starts the group it may belong to, new folders too.
           neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/(.*\.ts|(test_)?already.tested\.py)$'
           changed=() unchanged=()
@@ -75,15 +71,13 @@ jobs:
           }
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
           if [ "$EVENT" = merge_group ]; then git fetch --quiet --depth=1 origin "$BASE"; fi
-          if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
-            git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed"
-          fi
+          case "$EVENT" in pull_request | merge_group | push) git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ;; esac
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
           # The iPhone build also compiles the shared tests.
           job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
-          if [ "$EVENT" = merge_group ]; then
-            # Nothing is behind the queue that would find a group red later. So one without a change needs a proof, too.
-            scripts/already-tested.py "${changed[@]}" --unchanged "${unchanged[@]}"
+          if [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then
+            # What gets to main is proven as a whole. So a group without a change needs a proof, too.
+            BASE=$(git rev-parse "$BASE") scripts/already-tested.py "${changed[@]}" --unchanged "${unchanged[@]}"
           else
             for name in "${changed[@]}"; do echo "$name=true"; done | tee -a "$GITHUB_OUTPUT"
             for name in "${unchanged[@]}"; do echo "$name=false"; done | tee -a "$GITHUB_OUTPUT"

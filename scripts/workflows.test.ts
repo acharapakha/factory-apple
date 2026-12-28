@@ -64,16 +64,15 @@ test("the queue asks for a proof of every group, and compares with the commit th
   };
   git("init", "-q");
   git("remote", "add", "origin", root);
-  const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $*"\n');
+  const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $BASE $*"\n');
   commit("Phone/App.swift", "");
   commit("README.md", "");
   const chosen = (EVENT: string, BASE: string) => {
     rmSync(join(temp, "changed"), { force: true });
     return run("bash", ["-e", "-c", script], { EVENT, BASE, RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output") });
   };
-  assert.equal(chosen("merge_group", base), "asked: ios --unchanged mac");
-  assert.equal(chosen("merge_group", git("rev-parse", "HEAD^1")), "asked: --unchanged mac ios");
+  assert.equal(chosen("merge_group", base), `asked: ${base} ios --unchanged mac`);
   assert.equal(chosen("pull_request", base), "ios=true\nmac=false");
-  assert.equal(chosen("push", "HEAD^1"), "asked: mac ios");
+  assert.equal(chosen("push", "HEAD^1"), `asked: ${git("rev-parse", "HEAD^1")} --unchanged mac ios`);
   assert.equal(chosen("schedule", "HEAD^1"), "mac=true\nios=true");
 });
