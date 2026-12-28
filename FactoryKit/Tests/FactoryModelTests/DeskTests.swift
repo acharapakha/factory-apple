@@ -10,7 +10,7 @@
 
   /// The made-up factory, in which a test holds back an answer, changes something unseen or lets an answer fail.
   private actor Held: FactorySource {
-    enum Call: Hashable { case question, send }
+    enum Call: Hashable { case question, send, conversation }
     nonisolated let inner = StandInSource(.everyday, pace: 0.01)
     nonisolated var boardReads: BoardReads { inner.boardReads }
     private(set) var sent: [FactoryCommand] = []
@@ -27,6 +27,7 @@
     private var listed: ApprovalSummary?
     /// The approved request has been acted on.
     private var isUsed = false
+    var conversation: Conversation?
     var isPending = false
     var denied = false
     var incomplete = false
@@ -51,10 +52,9 @@
       if denied { throw .gone }
       let board = try await inner.board()
       let records = board.items.map { item in
-        let old = item.record
-        return ItemRecord(
-          id: old.id, ticket: old.ticket, title: hasNewTitle ? "Something else" : old.title, startedAt: old.startedAt,
-          facts: old.facts, version: old.version)
+        var record = item.record
+        if hasNewTitle { record.title = "Something else" }
+        return record
       }
       return Board(
         project: board.project, asOf: board.asOf, records: records, hasOlder: board.hasOlder,
@@ -75,7 +75,9 @@
     }
     func detail(of item: ItemID) async throws(SourceProblem) -> ItemDetail { try await inner.detail(of: item) }
     func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
-      try await inner.conversation(about: item)
+      let answer = try await inner.conversation(about: item)
+      await pass(.conversation)
+      return conversation ?? answer
     }
     func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue { try await inner.queue(refresh) }
     func text(of ticket: TicketKey) async throws(SourceProblem) -> TicketAnswer { try await inner.text(of: ticket) }
@@ -145,7 +147,7 @@
     #expect(desk.offers(item).contains(.instruct))
     desk.confirm(.command(.instruct), about: item)
     let first = try #require(desk.confirmation)
-    #expect(!first.isComplete(" \n") && !first.isComplete(String(repeating: "a", count: 65_537)))
+    #expect(!first.isComplete(" \n") && !first.isComplete(String(repeating: "é", count: 32_769)))
     #expect(await !desk.carryOut(first.id, " "))
     // News of the board takes nothing of what is being written.
     await source.rename()
@@ -170,6 +172,53 @@
     desk.open(.item("item-38"))
     await desk.conversation("item-38")?.refresh()
     #expect(!desk.offers(.item("item-38")).contains(.instruct))
+  }
+
+  /// Why: a question can come in the moment before the button is pressed, and nobody has seen it then.
+  @MainActor @Test func aNewQuestionIsReadBeforeTheNextInstruction() async throws {
+    let source = Held()
+    let item = FactoryDesk.Subject.item("item-40")
+    let desk = try await desk(source, item)
+    await desk.conversation("item-40")?.refresh()
+    let asked = Conversation.Entry(id: "q", .question("Which one?", options: ["A", "B"], .known(.open)))
+    await source.set {
+      $0.conversation = .init(
+        writer: .init(run: "run-2", revision: "9", reviewedThrough: 9),
+        entries: [.init(id: "a", .instruction("Hello", .known(.received))), asked])
+    }
+    await desk.conversation("item-40")?.refresh()
+    desk.confirm(.command(.instruct), about: item)
+    let shown = try #require(desk.confirmation)
+    #expect(shown.questions == [asked] && shown.facts == .writer(.init(run: "run-2", revision: "9", reviewedThrough: 9)))
+    #expect(!shown.isComplete("Go on") && shown.isTooLong(String(repeating: "é", count: 32_769)))
+    #expect(await !desk.carryOut(shown.id, "Go on"))
+    desk.hasShownAll(shown.id)
+    #expect(desk.confirmation?.isComplete("Go on") == true)
+  }
+
+  /// Why: an answer that was asked for before the instruction shows a conversation without it, and calls it new.
+  @MainActor @Test func theConversationIsAskedForAgainAfterAnInstruction() async throws {
+    let source = Held()
+    let item = FactoryDesk.Subject.item("item-40")
+    let desk = try await desk(source, item)
+    let conversation = try #require(desk.conversation("item-40"))
+    await conversation.refresh()
+    desk.confirm(.command(.instruct), about: item)
+    let id = try #require(desk.confirmation?.id)
+    await source.hold(.conversation)
+    let early = Task { await conversation.refresh() }
+    try await until { await source.isWaiting(.conversation) }
+    let sending = Task { await desk.carryOut(id, "Use the short form") }
+    try await until { desk.command(item)?.state.isUnsettled == false && desk.command(item)?.state != .ready }
+    #expect(await desk.command(item)?.dismiss() == true)
+    await source.letOne(.conversation)
+    await early.value
+    // The old answer is here, and offers nothing.
+    #expect(conversation.state.value?.entries.count == 3 && !desk.offers(item).contains(.instruct))
+    try await until { await source.isWaiting(.conversation) }
+    await source.letOne(.conversation)
+    #expect(await sending.value)
+    #expect(conversation.state.value?.entries.last?.text == "Use the short form" && desk.offers(item).contains(.instruct))
   }
 
   /// Why: between the owner's yes and the task that sends, a new board can say something else, and still offer the same.

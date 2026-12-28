@@ -127,6 +127,12 @@ public final class ScreenController<Value: Sendable> {
     await asked.value
   }
 
+  /// Asks once more after what is under way: an answer to a question from before a command says nothing about it.
+  func refreshAnew() async {
+    await question?.value
+    await refresh()
+  }
+
   /// Marks an answer that has become old. `run` does this by itself.
   public func look() { answer.apply(.clock(now())) }
 }

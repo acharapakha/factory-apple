@@ -36,7 +36,16 @@ public struct Conversation: Hashable, Sendable {
 
   /// Whether there is anything to show or to do.
   public var isEmpty: Bool { writer == nil && entries.isEmpty }
-  /// The longest text that the factory takes, in characters as the contract counts them.
+  /// What the agent has asked since the owner last said something. It has to be read before the next instruction.
+  public var newQuestions: [Entry] {
+    entries.reversed().prefix {
+      switch $0.said {
+      case .instruction, .choice: false
+      case .question, .unknown: true
+      }
+    }.reversed()
+  }
+  /// The bytes that the factory keeps of one whole conversation, so no instruction can be longer.
   static let longest = 65_536
 }
 
@@ -68,9 +77,9 @@ extension Conversation.Entry {
     switch said {
     case .instruction(_, let delivery), .choice(_, let delivery):
       switch delivery {
-      case .known(.pending): "The agent gets this at its next turn."
+      case .known(.pending): "Waits for the next turn of the agent."
       case .known(.received): "The agent has read this."
-      case .known(.cancelled): "The agent ended before it read this."
+      case .known(.cancelled): "Cancelled. Nobody has confirmed that the agent got this."
       case .other: "Unknown whether the agent has read this."
       }
     case .question(_, _, let question):

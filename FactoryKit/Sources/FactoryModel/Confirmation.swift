@@ -34,6 +34,8 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   public internal(set) var isRead: Bool
   /// What the ticket says that is to be started. Nil until the factory has said it.
   public internal(set) var text: TicketText?
+  /// What the agent has asked and the owner has not answered, as it was when this was made.
+  public internal(set) var questions: [Conversation.Entry] = []
   /// What is different since the owner has read this ticket before.
   public internal(set) var changes: [String] = []
   /// Why the button is off as long as that is not so.
@@ -43,9 +45,15 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   public func isComplete(_ words: String) -> Bool {
     guard isRead, case .ready(let needsCode) = readiness else { return false }
     let words = Self.trimmed(words)
-    if what == .command(.instruct), words.unicodeScalars.count > Conversation.longest { return false }
+    if isTooLong(words) { return false }
     return !words.isEmpty || !(needsCode || what == .command(.reject) || what == .command(.instruct))
   }
+
+  /// Whether the factory would refuse an instruction for its length alone.
+  public func isTooLong(_ words: String) -> Bool {
+    what == .command(.instruct) && Self.trimmed(words).utf8.count > Conversation.longest
+  }
+  public static let tooLongText = "This is too long to send. The factory takes 64 KB at most."
 
   static func trimmed(_ words: String) -> String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
   func action(_ words: String) -> FactoryCommand.Action? {

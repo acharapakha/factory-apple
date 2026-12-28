@@ -88,15 +88,21 @@ private struct ConversationCard: View {
     if !conversation.isEmpty {
       TitledCard(title: "Conversation with the agent") {
         if conversation.entries.isEmpty { Words("Nothing was said yet.") }
-        ForEach(conversation.entries) { entry in
-          VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-            Words(entry.speaker, .detailStrong)
-            Words(entry.isQuote ? "“\(entry.text)”" : entry.text)
-            ForEach(Array(entry.options.enumerated()), id: \.offset) { Words("\($0 + 1). “\($1)”") }
-            if let note = entry.note { Words(note, .detail) }
-          }
-        }
+        ForEach(conversation.entries) { SaidEntry(entry: $0) }
       }
+    }
+  }
+}
+
+struct SaidEntry: View {
+  let entry: Conversation.Entry
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+      Words(entry.speaker, .detailStrong)
+      Words(entry.isQuote ? "“\(entry.text)”" : entry.text)
+      ForEach(Array(entry.options.enumerated()), id: \.offset) { Words("\($0 + 1). “\($1)”") }
+      if let note = entry.note { Words(note, .detail) }
     }
   }
 }

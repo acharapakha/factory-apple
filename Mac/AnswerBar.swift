@@ -231,6 +231,12 @@ struct AnswerBar: View {
             Words(text.consequence)
           }
           .factoryRead(reading)
+        } else if case .writer(let writer) = confirming.facts {
+          VStack(alignment: .leading, spacing: FactorySpacing.md) {
+            ForEach(confirming.questions) { SaidEntry(entry: $0) }
+            Words("\(text.consequence) It goes to run \(writer.run).")
+          }
+          .factoryRead(reading)
         } else {
           Words(text.consequence)
         }
@@ -256,7 +262,9 @@ struct AnswerBar: View {
       case .ready, nil: EmptyView()
       }
     case .command(.reject): field("Why (needed)") { reason }
-    case .command(.instruct): field("Your instruction") { reason }
+    case .command(.instruct):
+      field("Your instruction") { reason }
+      if confirming?.isTooLong(words) == true { Words(FactoryModel.Confirmation.tooLongText, .detail, tone: .attention) }
     case .command(.cancel): field("Why (if you want to say it)") { reason }
     case .command(.start):
       switch confirming?.readiness {

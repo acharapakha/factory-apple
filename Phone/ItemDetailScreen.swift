@@ -31,6 +31,8 @@ struct ItemDetailScreen: View {
         LoadingCard("Loading item…")
       } else {
         FactoryEmptyState(title: "Item not found", message: "This item is no longer on the board.", tone: .neutral)
+        // The board holds only the newest items. What was said to this one is still there.
+        if let conversation = desk.conversation(itemID) { conversationSection(conversation) }
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
@@ -166,14 +168,7 @@ struct ItemDetailScreen: View {
         Text("Nothing was said yet.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
       } else {
         FactoryCard {
-          ForEach(value.entries) { entry in
-            VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-              Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
-              if entry.isQuote { QuoteBlock(text: entry.text) } else { Text(entry.text).factoryFont(.body) }
-              ForEach(Array(entry.options.enumerated()), id: \.offset) { QuoteBlock(text: "\($0 + 1). \($1)") }
-              if let note = entry.note { Text(note).factoryFont(.detail).foregroundStyle(theme.textSecondary) }
-            }.fixedSize(horizontal: false, vertical: true)
-          }
+          ForEach(value.entries) { SaidEntry(entry: $0) }
         }
       }
       if desk.offers(.item(itemID)).contains(.instruct) {
@@ -207,6 +202,19 @@ struct ItemDetailScreen: View {
     } else {
       Text("Usage could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     }
+  }
+}
+
+struct SaidEntry: View {
+  @Environment(\.factoryTheme) private var theme
+  let entry: Conversation.Entry
+  var body: some View {
+    VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+      Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
+      if entry.isQuote { QuoteBlock(text: entry.text) } else { Text(entry.text).factoryFont(.body) }
+      ForEach(Array(entry.options.enumerated()), id: \.offset) { QuoteBlock(text: "\($0 + 1). \($1)") }
+      if let note = entry.note { Text(note).factoryFont(.detail).foregroundStyle(theme.textSecondary) }
+    }.fixedSize(horizontal: false, vertical: true)
   }
 }
 
