@@ -51,6 +51,8 @@ let nextStart = FactoryCommand.Action.start(
     isReady: true, dependsOn: []), revision: textRevision)
 private let stopped = ItemVersion(revision: "rev-3", stoppedRuns: ["run-1"])
 private let resume = FactoryCommand.Action.resume("item-1", seen: stopped)
+private let writer = Conversation.Writer(run: "run-1", revision: "3", reviewedThrough: 3)
+private let instruct = FactoryCommand.Action.instruct("item-1", seen: writer, text: "Keep \"search\"/as it is,\nbitte schön")
 private func cancel(_ reason: String? = nil) -> FactoryCommand.Action {
   .cancel("item-1", seen: stopped, reason: reason)
 }
@@ -198,8 +200,16 @@ extension LocalServer {
   #expect(cancel.body["expectedRevision"] as? String == "rev-3")
   let resume = try await sent(resume)
   #expect(resume.body["payload"] as? NSDictionary == ["target": ["variant": "run", "runId": "run-1"]])
+  let instruct = try await sent(instruct)
+  #expect(instruct.path == "\(project)/work/item-1/commands/steer")
+  #expect(instruct.body["expectedRevision"] as? String == "3")
+  #expect(
+    instruct.body["payload"] as? NSDictionary == [
+      "variant": "direct", "target": ["variant": "run", "runId": "run-1"], "reviewedThrough": 3,
+      "text": "Keep \"search\"/as it is,\nbitte schön",
+    ])
   // Each was noted before it came.
-  #expect(desk.world.withLock { $0.noted } == [1, 1, 1, 1, 1])
+  #expect(desk.world.withLock { $0.noted } == [1, 1, 1, 1, 1, 1])
 }
 
 /// Why: the board can be some seconds old. What was shown is one stopped run, and the factory would take the next one.
@@ -317,6 +327,65 @@ extension LocalServer {
     #expect(server.questions.count == before)
     #expect(await next.forget(found) && desk.folder.files.isEmpty)
   }
+}
+
+/// Why: whoever thinks that the agent was told waits for something that never comes.
+@Test func anInstructionThatNobodyWouldReadIsRefused() async throws {
+  let desk = Desk()
+  let server = try await desk.serve()
+  let source = try connect(server.address, desk.folder.url)
+  let refusals: [(code: String, reason: String?, Refusal, says: String)] = [
+    ("attempt_superseded", "writer_finished", .other(code: "writer_finished"), "The writer has finished"),
+    ("invalid_request", "conversation_full", .other(code: "conversation_full"), "The conversation is full"),
+    ("stale_revision", nil, .notAsShown, "changed since it was shown"),
+  ]
+  for (code, reason, expected, says) in refusals {
+    desk.world.withLock { $0.decline = (code, reason) }
+    let command = FactoryCommand(instruct)
+    #expect(try await source.send(command) == .refused(expected))
+    #expect(expected.text.contains(says) && expected.text.contains("Nothing was done"))
+    #expect(await source.forget(command))
+  }
+  let unseen = FactoryCommand(.instruct("item-1", seen: nil, text: "Hello"))
+  #expect(try await source.send(unseen) == .refused(.notAsShown))
+  // A factory without the conversation can't say who would read it.
+  let old = try connect(server.address, folder(), everything.subtracting(["GetWriterConversation"]))
+  #expect(!old.takes(.instruct) && old.takes(.cancel))
+}
+
+/// Why: the agent's words come from outside, and the factory names only the number of the option that was chosen.
+@Test func theConversationIsReadAsTheContractSays() async throws {
+  func read(_ change: [String: Any]) async throws -> Conversation {
+    let body = try example("human-desk/WriterConversation/empty", change)
+    let server = try await LocalServer(whole: true) { question in
+      question.path == "\(project)/work/item-1/talk/thread" ? .init(body: body) : nil
+    }
+    return try await connect(server.address, folder()).conversation(about: "item-1")
+  }
+  #expect(try await read(["itemId": "item-1"]).isEmpty)
+  await #expect(throws: SourceProblem.noAnswer) { try await read([:]) }
+  let base: [String: Any] = ["runId": "run-1", "sequence": 1]
+  let entries: [[String: Any]] = [
+    ["variant": "remark", "id": "a", "text": "First\nsecond", "state": "received"],
+    [
+      "variant": "question", "id": "b", "text": "Which\u{202e}?", "options": ["One", "Two"], "revision": "2", "state": "answered",
+      "openedAt": "2026-01-02T03:04:05.000Z", "waitUntil": "2026-01-02T03:04:05.000Z",
+    ],
+    ["variant": "answer", "id": "c", "askId": "b", "optionId": "o2", "state": "pending"],
+    ["variant": "answer", "id": "d", "askId": "gone", "optionId": "o1", "state": "new_state"],
+    ["variant": "new_variant"],
+  ].map { $0.merging(base) { $1 } }
+  let said = try await read([
+    "itemId": "item-1", "runId": "run-1", "revision": "5", "reviewedThrough": 5, "entries": entries,
+  ])
+  #expect(said.writer == .init(run: "run-1", revision: "5", reviewedThrough: 5))
+  #expect(
+    said.entries.map(\.said) == [
+      .instruction("First\nsecond", .known(.received)),
+      .question(written("Which\u{202e}?"), options: ["One", "Two"], .known(.answered)),
+      .choice("Two", .known(.pending)), .choice(nil, .other("new_state")), .unknown,
+    ])
+  #expect(!said.entries[1].text.contains("\u{202e}"))
 }
 
 /// Why: the code is the same for many things. Only the reason tells the owner what to do.
@@ -463,10 +532,11 @@ extension LocalServer {
   let sent: [FactoryCommand.Action] = [
     .approve("appr-1", digest: digest, code: "secret-code"), .reject("appr-2", digest: digest, reason: "Private words"),
     .withdraw("appr-3", digest: digest), start, resume, .cancel("item-2", seen: stopped, reason: "Private words"),
+    .instruct("item-3", seen: writer, text: "Private words"),
   ]
   for action in sent { try saved.keep(FactoryCommand(action), input: "sha256:made-up") }
   let bytes = try folder.files.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
-  #expect(bytes.count == 6)
+  #expect(bytes.count == 7)
   for text in bytes { #expect(!["secret-code", "Private words", "made-up-login"].contains(where: text.contains)) }
   // The rest is what the next start asks for.
   let found = try saved.all()
@@ -474,7 +544,7 @@ extension LocalServer {
     found.own.map(\.action) == [
       .approve("appr-1", digest: digest, code: nil), .reject("appr-2", digest: digest, reason: ""),
       .withdraw("appr-3", digest: digest), .start("LIB-7", seen: nil, revision: nil), .resume("item-1", seen: nil),
-      .cancel("item-2", seen: nil, reason: nil),
+      .cancel("item-2", seen: nil, reason: nil), .instruct("item-3", seen: nil, text: ""),
     ])
 }
 
@@ -560,6 +630,7 @@ extension LocalServer {
     (start, "13fd44db4a4ca06d9c4676845745c984fccb1c640b4e30315a53f06e6267be66"),
     (resume, "c42a6c451330dc0f674b487624094d37638c743e0e7053c138a973d6dab3ee0e"),
     (cancel("Too late"), "088fe71d17fb094543a6a3aa8a22165106ef3a700ce4c58ba0c81d5b9f983cf4"),
+    (instruct, "75950421d665de8fc9e0949ba8d2e68d22f096680f8dd248d3a7a874b83f11f2"),
     (cancel(), "76516b8f6bcbe5ba900ed39a0e5ae38447c768b75f4be6ee265007cef9c69b6e"),
   ]
   for (action, input) in expected {

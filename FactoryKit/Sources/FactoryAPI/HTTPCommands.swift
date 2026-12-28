@@ -23,6 +23,7 @@ extension FactoryCommand.Kind {
     case .withdraw: ["WithdrawApproval", "GetApproval"]
     // Only a factory that gives the text of a ticket compares it at the start. An older one would take any.
     case .start: ["SubmitIntake", "GetTicket", "GetTicketQueue"]
+    case .instruct: ["SubmitSteer", "GetWriterConversation"]
     case .resume: ["ResumeWork", "GetWorkStatus"]
     case .cancel: ["CancelWork", "GetWorkStatus"]
     }
@@ -33,6 +34,7 @@ extension FactoryCommand.Kind {
     case .approve, .reject: "urn:factory:security:SubmitApprovalDecision:1"
     case .withdraw: "urn:factory:human-desk:WithdrawApproval:1"
     case .start: "urn:factory:intake:SubmitIntake:1"
+    case .instruct: "urn:factory:work:SubmitSteer:1"
     case .resume: "urn:factory:work:ResumeWork:1"
     case .cancel: "urn:factory:work:CancelWork:1"
     }
@@ -312,6 +314,16 @@ extension HTTPSource {
           projectId: project, command: command.id, expectedRevision: revision,
           payload: .init(ticketRef: ticket.rawValue, workType: nil)),
         on: ticket.rawValue, ["expectedRevision": revision])
+    case .instruct(let id, let seen, let text):
+      // The factory compares the run and the revision itself, in the same step in which it keeps the text.
+      guard let seen else { return .failure(NotReady(why: .notAsShown)) }
+      return ready(
+        Wire.submitSteer(
+          projectId: project, id: id.rawValue, command: command.id, expectedRevision: seen.revision,
+          payload: .direct(
+            .init(
+              target: .run(.init(runId: seen.run)), text: text, reviewedThrough: seen.reviewedThrough, supersedes: nil))),
+        on: id.rawValue, ["expectedRevision": seen.revision])
     case .resume(let id, let seen), .cancel(let id, let seen, _):
       let work: Wire.WorkStatus
       do throws(SourceProblem) {
@@ -397,7 +409,9 @@ extension HTTPSource {
       if restored { return .notAllowed }
       let now = try? await transport.ask(Wire.getApprovalQuestion(projectId: project, id: id.rawValue))
       return now.map { $0.state != .known(.issued) } == true ? .confirmationOver : .notAllowed
-    case (.start, "stale_revision"), (.resume, "stale_revision"), (.cancel, "stale_revision"): return .notAsShown
+    case (.start, "stale_revision"), (.resume, "stale_revision"), (.cancel, "stale_revision"),
+      (.instruct, "stale_revision"):
+      return .notAsShown
     case (_, "access_denied"): return .notAllowed
     default: return .other(code: reason ?? code)
     }

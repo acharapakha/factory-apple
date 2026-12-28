@@ -394,6 +394,71 @@ enum Wire {
     }
   }
 
+  struct WriterConversation: Decodable, Sendable {
+    let itemId: ItemId
+    let pipelineId: Id
+    let runId: RunId?
+    let revision: Id
+    let reviewedThrough: Int
+    let entries: [Entry]
+    enum Entry: Decodable, Sendable {
+      case remark(Remark)
+      case question(Question)
+      case answer(Answer)
+      case other(String)
+      init(from decoder: any Decoder) throws {
+        switch try decoder.variant("variant") {
+        case "remark": self = .remark(try Remark(from: decoder))
+        case "question": self = .question(try Question(from: decoder))
+        case "answer": self = .answer(try Answer(from: decoder))
+        case let value: self = .other(value)
+        }
+      }
+      struct Remark: Decodable, Sendable {
+        let id: Id
+        let runId: RunId
+        let sequence: Int
+        let text: String
+        let state: Open<State>
+        enum State: String, Sendable {
+          case pending
+          case received
+          case cancelled
+        }
+      }
+      struct Question: Decodable, Sendable {
+        let id: Id
+        let runId: RunId
+        let sequence: Int
+        let text: String
+        let options: [String]
+        let revision: Id
+        let openedAt: Instant
+        let waitUntil: Instant
+        let state: Open<State>
+        let answerId: Id?
+        enum State: String, Sendable {
+          case open
+          case answered
+          case cancelled
+        }
+      }
+      struct Answer: Decodable, Sendable {
+        let id: Id
+        let runId: RunId
+        let sequence: Int
+        let askId: Id
+        let optionId: String
+        let state: Open<State>
+        enum State: String, Sendable {
+          case pending
+          case received
+          case cancelled
+        }
+      }
+    }
+  }
+
   struct InstanceProjects: Decodable, Sendable {
     let acceptsProjects: Bool
     let closedBecause: Open<ClosedBecause>?
@@ -530,6 +595,42 @@ enum Wire {
   struct SubmitIntake: Codable, Sendable {
     let ticketRef: Id
     let workType: String?
+  }
+
+  enum SubmitSteer: Codable, Sendable {
+    case direct(Direct)
+    case relay(Relay)
+    case other(String)
+    init(from decoder: any Decoder) throws {
+      switch try decoder.variant("variant") {
+      case "direct": self = .direct(try Direct(from: decoder))
+      case "relay": self = .relay(try Relay(from: decoder))
+      case let value: self = .other(value)
+      }
+    }
+    func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .direct(let value):
+      try encoder.variant("variant", "direct")
+      try value.encode(to: encoder)
+      case .relay(let value):
+      try encoder.variant("variant", "relay")
+      try value.encode(to: encoder)
+      case .other(let value): try encoder.variant("variant", value)
+      }
+    }
+    struct Direct: Codable, Sendable {
+      let target: DeskTarget
+      let text: String
+      let reviewedThrough: Int
+      let supersedes: Id?
+    }
+    struct Relay: Codable, Sendable {
+      let draftId: Id
+      let draftRevision: Id
+      let reviewedThrough: Int
+      let supersedes: Id?
+    }
   }
 
   struct WithdrawApproval: Codable, Sendable {
@@ -1530,6 +1631,9 @@ extension Wire {
   static func getWorkStatus(projectId: String, id: String) -> Read<WorkStatus> {
     Read(path: "/v1/projects/\(segment(projectId))/work/\(segment(id))", query: [])
   }
+  static func getWriterConversation(projectId: String, id: String) -> Read<WriterConversation> {
+    Read(path: "/v1/projects/\(segment(projectId))/work/\(segment(id))/talk/thread", query: [])
+  }
   static func listInstanceProjects() -> Read<InstanceProjects> {
     Read(path: "/v1/instance/projects", query: [])
   }
@@ -1553,6 +1657,9 @@ extension Wire {
   }
   static func submitIntake(projectId: String, command: UUID, expectedRevision: String? = nil, payload: SubmitIntake) -> Write<SubmitIntake> {
     Write(operation: "SubmitIntake", path: "/v1/projects/\(segment(projectId))/intakes", body: .init(command, "urn:factory:intake:SubmitIntake:1", expectedRevision, payload))
+  }
+  static func submitSteer(projectId: String, id: String, command: UUID, expectedRevision: String, payload: SubmitSteer) -> Write<SubmitSteer> {
+    Write(operation: "SubmitSteer", path: "/v1/projects/\(segment(projectId))/work/\(segment(id))/commands/steer", body: .init(command, "urn:factory:work:SubmitSteer:1", expectedRevision, payload))
   }
   static func withdrawApproval(projectId: String, id: String, command: UUID, expectedRevision: String? = nil, payload: WithdrawApproval) -> Write<WithdrawApproval> {
     Write(operation: "WithdrawApproval", path: "/v1/projects/\(segment(projectId))/approvals/\(segment(id))/withdraw", body: .init(command, "urn:factory:human-desk:WithdrawApproval:1", expectedRevision, payload))

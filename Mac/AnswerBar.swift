@@ -86,6 +86,7 @@ struct Answer: Equatable {
     case .withdraw:
       ("You took the approval back", "It no longer holds. When the factory asks anew, that stands at the side.")
     case .start: ("The factory has taken this ticket", "Its item on the board shows how the work goes.")
+    case .instruct: ("Your instruction is recorded", "The agent gets it at its next turn. This page shows when it has read it.")
     case .resume: ("The factory lets the work go on", "This page shows what happens now.")
     case .cancel: ("The factory ends this item", "What still runs is stopped first. This page shows when it has ended.")
     }
@@ -255,6 +256,7 @@ struct AnswerBar: View {
       case .ready, nil: EmptyView()
       }
     case .command(.reject): field("Why (needed)") { reason }
+    case .command(.instruct): field("Your instruction") { reason }
     case .command(.cancel): field("Why (if you want to say it)") { reason }
     case .command(.start):
       switch confirming?.readiness {

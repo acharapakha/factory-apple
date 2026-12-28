@@ -39,12 +39,14 @@ struct ItemDetailScreen: View {
     .navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
     .task(id: phase == .background) {
       guard phase != .background else { return }
-      async let d: Void = detail.run(); async let c: Void = command.run(); _ = await (d, c)
+      async let d: Void = detail.run(); async let c: Void = command.run()
+      async let said: Void? = desk.conversation(itemID)?.run()
+      _ = await (d, c, said)
     }
   }
 
   /// After a refusal the project has to be readable again before anything of it is asked for.
-  private func refresh() async { await desk.refresh(); await detail.refresh() }
+  private func refresh() async { await desk.refresh(); await detail.refresh(); await desk.conversation(itemID)?.refresh() }
 
   @ViewBuilder
   private func itemBody(_ item: WorkItem) -> some View {
@@ -77,6 +79,7 @@ struct ItemDetailScreen: View {
     }
 
     itemActions(item, status: status)
+    if let conversation = desk.conversation(itemID) { conversationSection(conversation) }
 
     SectionHeading(title: "History")
     FactoryCard {
@@ -144,6 +147,42 @@ struct ItemDetailScreen: View {
             desk.confirm(.command(.cancel), about: .item(itemID))
           }.buttonStyle(PhoneButtonStyle(.danger))
         }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func conversationSection(_ conversation: ScreenController<Conversation>) -> some View {
+    if case .failed(let problem) = conversation.state {
+      SectionHeading(title: "Conversation with the agent")
+      FactoryBanner(tone: .attention, title: "Conversation could not be read", message: problem.text)
+      Button("Try again") { Task { await conversation.refresh() } }.buttonStyle(PhoneButtonStyle(.secondary))
+    } else if let value = conversation.state.value, !value.isEmpty {
+      SectionHeading(title: "Conversation with the agent")
+      if board.state.isFresh {
+        StaleBanner(state: conversation.state, isAsking: conversation.isAsking) { await conversation.refresh() }
+      }
+      if value.entries.isEmpty {
+        Text("Nothing was said yet.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+      } else {
+        FactoryCard {
+          ForEach(value.entries) { entry in
+            Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
+            if entry.isQuote {
+              QuoteBlock(text: entry.text, source: entry.options.isEmpty ? entry.note : nil)
+            } else {
+              Text(entry.text).factoryFont(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            if !entry.options.isEmpty {
+              ForEach(Array(entry.options.enumerated()), id: \.offset) { QuoteBlock(text: "\($0 + 1). \($1)") }
+              if let note = entry.note { Text(note).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+            }
+          }
+        }
+      }
+      if desk.offers(.item(itemID)).contains(.instruct) {
+        Button("Tell the agent…") { desk.confirm(.command(.instruct), about: .item(itemID)) }
+          .buttonStyle(PhoneButtonStyle(.primary))
       }
     }
   }

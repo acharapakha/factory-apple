@@ -8,14 +8,16 @@ public struct FactoryCommand: Identifiable, Hashable, Sendable {
     case reject(ApprovalID, digest: Digest, reason: String)
     /// Takes an approval back, as long as nothing was done under it.
     case withdraw(ApprovalID, digest: Digest)
-    /// The next three carry what the owner saw. When it is no longer so, or is nil, nothing is sent: `notAsShown`. It is
+    /// The next four carry what the owner saw. When it is no longer so, or is nil, nothing is sent: `notAsShown`. It is
     /// nil in a command from before this start of the app, for a note doesn't hold it.
     /// `revision` names the text that the owner has read, and the factory starts no other.
     case start(TicketKey, seen: TicketQueue.Ticket?, revision: String?)
     case resume(ItemID, seen: ItemVersion?)
+    /// Something for the agent at work to read at its next turn.
+    case instruct(ItemID, seen: Conversation.Writer?, text: String)
     case cancel(ItemID, seen: ItemVersion?, reason: String?)
   }
-  public enum Kind: String, CaseIterable, Sendable { case approve, reject, withdraw, start, resume, cancel }
+  public enum Kind: String, CaseIterable, Sendable { case approve, reject, withdraw, start, instruct, resume, cancel }
   /// What a command is about. Only one at a time is under way for each.
   public enum Subject: Hashable, Sendable {
     case approval(ApprovalID)
@@ -38,6 +40,7 @@ extension FactoryCommand.Action {
     case .withdraw: .withdraw
     case .start: .start
     case .resume: .resume
+    case .instruct: .instruct
     case .cancel: .cancel
     }
   }
@@ -45,7 +48,7 @@ extension FactoryCommand.Action {
     switch self {
     case .approve(let id, _, _), .reject(let id, _, _), .withdraw(let id, _): .approval(id)
     case .start(let ticket, _, _): .ticket(ticket)
-    case .resume(let id, _), .cancel(let id, _, _): .item(id)
+    case .resume(let id, _), .instruct(let id, _, _), .cancel(let id, _, _): .item(id)
     }
   }
 }
@@ -55,7 +58,7 @@ extension FactoryCommand.Action {
   public var digest: Digest? {
     switch self {
     case .approve(_, let digest, _), .reject(_, let digest, _), .withdraw(_, let digest): digest
-    case .start, .resume, .cancel: nil
+    case .start, .instruct, .resume, .cancel: nil
     }
   }
 }

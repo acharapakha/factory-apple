@@ -50,6 +50,8 @@ public final class CommandController {
         && queue.state.value?.answer?.tickets.first { $0.key == key } == seen
     case .resume(let id, let seen): item(id, .resume, seen)
     case .cancel(let id, let seen, _): item(id, .cancel, seen)
+    // `FactoryDesk` says it: neither the board nor the queue knows who would read it.
+    case .instruct: false
     case .approve, .reject, .withdraw: false
     }
   }

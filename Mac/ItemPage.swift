@@ -11,6 +11,7 @@ struct ItemPage: View {
   var body: some View {
     AnsweredPage(desk: desk, place: .item(id)) { Document { page } }
       .task { await desk.detail?.run() }
+      .task { await desk.core.conversation(id)?.run() }
       .task { await desk.core.command(.item(id))?.run() }
   }
 
@@ -21,6 +22,9 @@ struct ItemPage: View {
       } else {
         FactoryEmptyState(title: "Not on the board", message: "The factory's newest items no longer hold this one.")
       }
+    }
+    if let conversation = desk.core.conversation(id) {
+      Answered(controller: conversation) { ConversationCard(conversation: $0) }
     }
     if let detail = desk.detail {
       Answered(controller: detail) { detail in
@@ -71,6 +75,27 @@ struct ItemPage: View {
         "Pull request", value: "\(repository) \(number)", detail: commit.map { "Merged as \($0.prefix(12))" })
       if let url {
         Link("Open pull request \(number)", destination: url).factoryFont(.bodyStrong).foregroundStyle(theme.link).asTarget()
+      }
+    }
+  }
+}
+
+/// What was said to the agent at work and what it asked. Its words are a quote.
+private struct ConversationCard: View {
+  let conversation: Conversation
+
+  var body: some View {
+    if !conversation.isEmpty {
+      TitledCard(title: "Conversation with the agent") {
+        if conversation.entries.isEmpty { Words("Nothing was said yet.") }
+        ForEach(conversation.entries) { entry in
+          VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+            Words(entry.speaker, .detailStrong)
+            Words(entry.isQuote ? "“\(entry.text)”" : entry.text)
+            ForEach(Array(entry.options.enumerated()), id: \.offset) { Words("\($0 + 1). “\($1)”") }
+            if let note = entry.note { Words(note, .detail) }
+          }
+        }
       }
     }
   }

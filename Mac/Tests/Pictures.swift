@@ -56,12 +56,14 @@
         let place: Desk.Place =
           switch kind {
           case .approve, .reject, .withdraw: .approval("approval-41")
+          case .instruct: .item("item-40")
           case .resume, .cancel: .item(try #require(board.items.first { $0.status.offers.contains(.resume) }).id)
           case .start: .ticket(try #require(desk.queue.state.value?.answer?.tickets.first(where: board.canStart)).key)
           }
         desk.open(place)
         let approval = desk.core.approval("approval-41")
         await approval?.card.refresh()
+        if kind == .instruct { await desk.core.conversation("item-40")?.refresh() }
         if kind == .withdraw {
           try await say(.approve, at: place, desk)
           await desk.core.command(place)?.dismiss()

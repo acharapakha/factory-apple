@@ -33,6 +33,11 @@ struct Asking {
       title = "Start this ticket?"
       consequence =
         "The factory makes an item of it, and agents begin to work. You can end the item later, but not get back what they have used."
+    case .instruct:
+      (button, key, confirm) = ("Tell the agent…", "t", "Send to the agent")
+      title = "What should the agent know?"
+      consequence =
+        "The agent at work reads this at its next turn and goes on with it. It can't be taken back. It approves nothing."
     case .resume:
       (button, key, confirm) = ("Let it go on…", "g", "Let it go on")
       title = "Let the stopped work go on?"

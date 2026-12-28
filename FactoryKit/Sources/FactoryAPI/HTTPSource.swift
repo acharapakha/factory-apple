@@ -225,6 +225,14 @@ public actor HTTPSource: FactorySource {
     return ItemDetail(review: review, usage: usage)
   }
 
+  public func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
+    let read = Wire.getWriterConversation(projectId: project, id: item.rawValue)
+    let said = try await transport.ask(read, by: .now + within)
+    // This answer names no project. An item's ID belongs to one alone.
+    guard said.itemId == item.rawValue else { throw .noAnswer }
+    return Conversation(said)
+  }
+
   /// A part that the rest is worth showing without: nil when it can't be read. Whoever is signed out sees nothing at all.
   private func part<Answer>(
     _ read: Read<Answer>, by deadline: ContinuousClock.Instant

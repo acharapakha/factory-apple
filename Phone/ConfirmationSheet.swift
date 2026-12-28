@@ -29,6 +29,7 @@ struct ConfirmationSheet: View {
     case .command(.withdraw): ("Take back approval", .danger)
     case .command(.start): ("Start ticket", .primary)
     case .command(.cancel): ("End item", .danger)
+    case .command(.instruct): ("Send to agent", .primary)
     case .command(.resume): ("Let stopped run go on", .primary)
     case .giveUp: ("Stop asking", .danger)
     }
@@ -85,12 +86,16 @@ struct ConfirmationSheet: View {
   private func isAsking(_ active: Confirmation) -> Bool {
     if case .approval(let id) = active.subject, desk.approval(id)?.card.isAsking == true { return true }
     if case .ticket = active.subject, desk.queue.isAsking { return true }
+    if active.what == .command(.instruct), case .item(let id) = active.subject, desk.conversation(id)?.isAsking == true {
+      return true
+    }
     return desk.board.isAsking
   }
   private func checkNow(_ active: Confirmation) async {
     async let board: Void = desk.refresh()
     if case .approval(let id) = active.subject { await desk.approval(id)?.card.refresh() }
     if case .ticket = active.subject { await desk.queue.refresh() }
+    if active.what == .command(.instruct), case .item(let id) = active.subject { await desk.conversation(id)?.refresh() }
     await board
   }
 
@@ -132,6 +137,12 @@ struct ConfirmationSheet: View {
         }
         .factoryRead(reading)
       }
+    case .writer:
+      OutsideTitleView(
+        desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
+      Text("The agent at work reads this at its next turn and goes on with it. It can't be taken back. It approves nothing.")
+        .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
+      PhoneField(label: "Your instruction", prompt: "What should the agent know?", text: $words)
     case .item(let item):
       heading(item.ticket.rawValue)
       if let title = item.outsideTitle { OutsideTitleView(title, .bodyStrong) }

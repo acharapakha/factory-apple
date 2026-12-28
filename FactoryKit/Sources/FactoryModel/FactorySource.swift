@@ -34,6 +34,8 @@ public protocol FactorySource: Sendable {
   func board() async throws(SourceProblem) -> Board
   func approval(_ id: ApprovalID) async throws(SourceProblem) -> ApprovalCard
   func detail(of item: ItemID) async throws(SourceProblem) -> ItemDetail
+  /// What was said to the agent of an item and what it asked. Asked only where `takes(.instruct)` says so.
+  func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation
   func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue
   /// What the ticket says now, with the mark of exactly this text.
   func text(of ticket: TicketKey) async throws(SourceProblem) -> TicketAnswer

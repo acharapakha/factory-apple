@@ -169,6 +169,21 @@
         isDecidable: card.isDecidable)
     }
 
+    /// Only the agent at work on LIB-40 has been spoken to. Whether one is at work says the item.
+    var said: [ItemID: [Conversation.Entry]] {
+      [
+        "item-40": [
+          .init(id: "said-1", .instruction("Search as somebody types, without a button.", .known(.received))),
+          .init(
+            id: "said-2",
+            .question(
+              "Should a postcode of another country be found as well?", options: ["Only this country", "All countries"],
+              .known(.answered))),
+          .init(id: "said-3", .choice("Only this country", .known(.received))),
+        ]
+      ]
+    }
+
     func detail(of item: ItemID) -> ItemDetail {
       let subject = Review.Subject(run: "run-7", commit: item == "item-42" ? Self.harmlessCommit : Self.criticalCommit)
       let review: Review =

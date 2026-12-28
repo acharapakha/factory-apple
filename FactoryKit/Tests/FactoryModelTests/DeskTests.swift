@@ -74,6 +74,9 @@
         would: "", isUntrusted: false, steps: [], evidence: [], change: .none)
     }
     func detail(of item: ItemID) async throws(SourceProblem) -> ItemDetail { try await inner.detail(of: item) }
+    func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
+      try await inner.conversation(about: item)
+    }
     func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue { try await inner.queue(refresh) }
     func text(of ticket: TicketKey) async throws(SourceProblem) -> TicketAnswer { try await inner.text(of: ticket) }
     nonisolated func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
@@ -127,6 +130,46 @@
     try await until { desk.confirmation?.readiness != .asking }
     desk.hasShownAll(id)
     #expect(await desk.carryOut(id, kind == .reject ? "No" : ""))
+  }
+
+  /// Why: an instruction for one agent must not reach the next, nor answer something that the owner has not read.
+  @MainActor @Test func anInstructionGoesToTheAgentThatWasShown() async throws {
+    let source = Held()
+    let item = FactoryDesk.Subject.item("item-40")
+    let desk = try await desk(source, item)
+    // Before the conversation is here nobody knows who would read it.
+    #expect(!desk.offers(item).contains(.instruct))
+    let conversation = try #require(desk.conversation("item-40"))
+    await conversation.refresh()
+    let writer = try #require(conversation.state.value?.writer)
+    #expect(desk.offers(item).contains(.instruct))
+    desk.confirm(.command(.instruct), about: item)
+    let first = try #require(desk.confirmation)
+    #expect(!first.isComplete(" \n") && !first.isComplete(String(repeating: "a", count: 65_537)))
+    #expect(await !desk.carryOut(first.id, " "))
+    // News of the board takes nothing of what is being written.
+    await source.rename()
+    await desk.board.refresh()
+    #expect(desk.isConfirmationValid)
+    #expect(await desk.carryOut(first.id, " Use the short form. "))
+    #expect(await source.sent.map(\.action) == [.instruct("item-40", seen: writer, text: "Use the short form.")])
+    let last = conversation.state.value?.entries.last
+    #expect(last?.text == "Use the short form." && last?.speaker == "You")
+    #expect(await desk.command(item)?.dismiss() == true)
+
+    // Something is said elsewhere while the next one is being written.
+    desk.confirm(.command(.instruct), about: item)
+    let second = try #require(desk.confirmation?.id)
+    let now = conversation.state.value?.writer
+    _ = try await source.inner.send(FactoryCommand(.instruct("item-40", seen: now, text: "From the phone")))
+    await conversation.refresh()
+    #expect(await !desk.carryOut(second, "Too late"))
+    #expect(desk.note?.contains("Something new was said") == true)
+    #expect(await source.sent.count == 1)
+    // Nobody is at work on this one.
+    desk.open(.item("item-38"))
+    await desk.conversation("item-38")?.refresh()
+    #expect(!desk.offers(.item("item-38")).contains(.instruct))
   }
 
   /// Why: between the owner's yes and the task that sends, a new board can say something else, and still offer the same.

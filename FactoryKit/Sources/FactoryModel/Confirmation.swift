@@ -12,6 +12,8 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     /// With the lines that have to stand beside the button.
     case request(Digest, [ApprovalCard.Line])
     case item(ItemRecord)
+    /// The agent that would read an instruction, and all that was said before it.
+    case writer(Conversation.Writer)
     case ticket(TicketQueue.Ticket)
     case sent(FactoryCommand)
   }
@@ -40,7 +42,9 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   /// Whether the button works with this code or reason.
   public func isComplete(_ words: String) -> Bool {
     guard isRead, case .ready(let needsCode) = readiness else { return false }
-    return !Self.trimmed(words).isEmpty || !(needsCode || what == .command(.reject))
+    let words = Self.trimmed(words)
+    if what == .command(.instruct), words.unicodeScalars.count > Conversation.longest { return false }
+    return !words.isEmpty || !(needsCode || what == .command(.reject) || what == .command(.instruct))
   }
 
   static func trimmed(_ words: String) -> String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -53,6 +57,7 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     case (.command(.reject), .approval(let id), .request(let digest, _)): .reject(id, digest: digest, reason: words)
     case (.command(.withdraw), .approval(let id), .request(let digest, _)): .withdraw(id, digest: digest)
     case (.command(.start), _, .ticket(let ticket)): .start(ticket.key, seen: ticket, revision: text?.revision)
+    case (.command(.instruct), .item(let id), .writer(let writer)): .instruct(id, seen: writer, text: words)
     case (.command(.resume), _, .item(let item)): .resume(item.id, seen: item.version)
     case (.command(.cancel), _, .item(let item)): .cancel(item.id, seen: item.version, reason: given)
     default: nil

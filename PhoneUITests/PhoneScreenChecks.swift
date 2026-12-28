@@ -7,6 +7,8 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor func testQueue() throws { try check("queue") }
   @MainActor func testBoard() throws { try check("board") }
   @MainActor func testItem() throws { try check("item") }
+  @MainActor func testConversation() throws { try check("conversation") }
+  @MainActor func testInstruction() throws { try check("instruction") }
   @MainActor func testRequest() throws { try check("request") }
   @MainActor func testDecision() throws { try check("decision") }
   @MainActor func testSignIn() throws { try check("sign-in") }
@@ -34,6 +36,15 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(
       name: "item", arguments: ["-scenario", "everyday", "-open", "item:item-38"], taps: [], ready: "What you can do",
       texts: ["Needs you", "Ticket title, \"Keep the filter*", "What you can do", "History"], controls: ["End item…"]),
+    Screen(
+      name: "conversation", arguments: ["-scenario", "everyday", "-open", "item:item-40"], taps: [],
+      ready: "Conversation with the agent",
+      texts: ["Conversation with the agent", "The agent asks", "The agent has read this."], controls: ["Tell the agent…"]),
+    Screen(
+      name: "instruction", arguments: ["-scenario", "everyday", "-open", "item:item-40"], taps: ["Tell the agent…"],
+      ready: "Send to agent",
+      texts: ["Send to agent", "Ticket title, \"Search by postcode*", "The agent at work reads this*"],
+      controls: ["Go back", "Your instruction", "Send to agent"]),
     // The top of the same page: only what is in sight is judged by its colors.
     Screen(
       name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [], ready: "Critical change",

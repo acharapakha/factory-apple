@@ -17,6 +17,8 @@ public final class FactoryDesk {
   private var approvals: [ApprovalID: ApprovalController] = [:]
   /// Those about items and tickets.
   private var commands: [Subject: CommandController] = [:]
+  /// Of the items that are open. None for a factory that takes no instruction.
+  private var conversations: [ItemID: ScreenController<Conversation>] = [:]
   /// A ticket that is started is no longer listed. Each is of the time before the next loss of access.
   private var tickets: [TicketKey: (ticket: TicketQueue.Ticket, losses: Int)] = [:]
   /// What the owner has read to its end, so that the next confirmation can say what is different.
@@ -75,6 +77,9 @@ public final class FactoryDesk {
     case .ticket, .item:
       if case .ticket(let key) = subject { tickets[key] = ticket(key).map { ($0, source.boardReads.losses) } }
       if commands[subject] == nil { commands[subject] = CommandController(source, about: subject) }
+      if case .item(let id) = subject, conversations[id] == nil, source.takes(.instruct) {
+        conversations[id] = .conversation(about: id, source)
+      }
     }
     pages[subject, default: 0] += 1
     return true
@@ -87,6 +92,8 @@ public final class FactoryDesk {
   }
 
   public func approval(_ id: ApprovalID) -> ApprovalController? { approvals[id] }
+  /// What was said to the agent of an open item. Its page starts `run()`. Nil where nothing can be said.
+  public func conversation(_ id: ItemID) -> ScreenController<Conversation>? { conversations[id] }
   /// Nil for what is neither opened nor outstanding.
   public func command(_ subject: Subject) -> CommandController? {
     if case .approval(let id) = subject { approvals[id]?.command } else { commands[subject] }
@@ -138,6 +145,7 @@ public final class FactoryDesk {
     for (subject, command) in commands where pages[subject] == nil && command.state == .ready {
       commands[subject] = nil
       if case .ticket(let key) = subject { tickets[key] = nil }
+      if case .item(let id) = subject { conversations[id] = nil }
     }
   }
   func follow() async {
@@ -207,7 +215,11 @@ public final class FactoryDesk {
       case .ticket(let key): [.start(key, seen: listed(key), revision: nil)]
       case .approval: []
       }
-    return Set(actions.filter { command.offers($0, board, queue) }.map(\.kind))
+    let offers = Set(actions.filter { command.offers($0, board, queue) }.map(\.kind))
+    guard case .item(let id) = subject, let conversation = conversations[id], command.state == .ready, command.problem == nil,
+      conversation.state.isFresh(at: conversation.now()), conversation.state.value?.writer != nil
+    else { return offers }
+    return offers.union([.instruct])
   }
 
   /// Begins to ask for a yes, about what is shown now. Without an offer there is no confirmation.
@@ -320,6 +332,13 @@ public final class FactoryDesk {
         if listed == nil || !board.state.isFresh(at: board.now()) { return .checking }
       }
       if !approval.card.state.isFresh(at: approval.card.now()) { return .checking }
+    case .item(let id) where kind == .instruct:
+      guard let conversation = conversations[id] else { return close("The item is no longer open.") }
+      if case .failed(let problem) = conversation.state { return close(problem.textOnce) }
+      guard let now = conversation.state.value else { return .checking }
+      guard let writer = now.writer else { return close("The agent has finished, so it would not read this.") }
+      if old.facts != .writer(writer) { return close("Something new was said, or another agent is at work. Read it first.") }
+      return .checking
     case .item(let id):
       guard let item = board.state.value?.item(id) else { return close("The board no longer lists this item.") }
       if old.facts != .item(item.record) { return close("The item has changed. Read it again.") }
@@ -344,7 +363,9 @@ public final class FactoryDesk {
     let problem: SourceProblem?
     switch subject {
     case .approval(let id): problem = approvals[id]?.card.state.problem ?? board.state.problem
-    case .item: problem = board.state.problem
+    case .item(let id):
+      let isInstruction = confirmation?.what == .command(.instruct)
+      problem = isInstruction ? conversations[id]?.state.problem : board.state.problem
     case .ticket(let key):
       problem = queue.state.problem ?? board.state.problem
       if problem == nil, let hold = startHold(of: key), case .trackerSilent = hold { return "\(hold.text) Nothing was sent." }
@@ -366,6 +387,7 @@ public final class FactoryDesk {
     guard offers(subject).contains(kind) else { return nil }
     return switch subject {
     case .approval(let id): approvals[id]?.card.state.value.map { .request($0.digest, $0.finalLines) }
+    case .item(let id) where kind == .instruct: (conversations[id]?.state.value?.writer).map(Confirmation.Facts.writer)
     case .item(let id): (board.state.value?.item(id)?.record).map(Confirmation.Facts.item)
     case .ticket(let key): listed(key).map(Confirmation.Facts.ticket)
     }
@@ -392,6 +414,7 @@ public final class FactoryDesk {
     } else {
       await command.send(action)
     }
+    if case .instruct(let id, _, _) = action { await conversations[id]?.refresh() }
     await board.refresh()
     if case .ticket(let key) = confirmation.subject {
       await queue.refresh()

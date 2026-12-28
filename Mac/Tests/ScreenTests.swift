@@ -109,6 +109,9 @@
         try await pass(.detail)
         return try await inner.detail(of: item)
       }
+      func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
+        try await inner.conversation(about: item)
+      }
       func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue {
         try await pass(.queue)
         return editQueue(try await inner.queue(refresh))
@@ -440,6 +443,26 @@
         await desk.board.refresh()
         return desk.board.state.value?.item("item-38")?.status.attention == .cancelled
       }
+    }
+
+    @Test func theAgentAtWorkIsToldSomething() async throws {
+      let source = TestSource(.everyday)
+      let desk = await made(source)
+      let place = Desk.Place.item("item-40")
+      desk.open(place)
+      await desk.refresh()
+      #expect(kinds(desk.answer(place)) == [.instruct])
+      let keys = try await Keys(desk)
+      defer { keys.window.close() }
+      try await keys.press("t", [.command, .shift])
+      try await keys.type("Use the short form")
+      try await keys.press("\r", .command)
+      try await Self.until { desk.answer(place)?.title == "Your instruction is recorded" }
+      guard case .instruct("item-40", _, "Use the short form") = await source.sent.first?.action else {
+        Issue.record("Lost the instruction")
+        return
+      }
+      try await Self.until { desk.core.conversation("item-40")?.state.value?.entries.last?.text == "Use the short form" }
     }
 
     @Test func aStartedTicketKeepsItsPage() async throws {
