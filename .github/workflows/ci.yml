@@ -22,8 +22,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # The weekly run and a merge don't take each other's place in the queue.
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # Only runs of the same pull request share a group. In another one GitHub would drop a waiting run for a newer one.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   # Superseded runs of a pull request are cancelled; runs on main finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Keeps Git's advice out of the logs.
@@ -61,26 +61,31 @@ jobs:
         run: |
           # Files that neither app nor its tests are made of. Everything else starts the group it may belong to, new folders too.
           neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/(.*\.ts|(test_)?already.tested\.py)$'
+          touched=()
           job() {
             # grep ends with 1 when nothing is left, and with 2 when it failed. That must not skip a job.
             if [ -f "$RUNNER_TEMP/changed" ]; then
               count=$(grep -czvE "^($neither|$2)" "$RUNNER_TEMP/changed") || [ $? -eq 1 ]
             else count=1; fi
             if [ "$count" -eq 0 ]; then echo "$1=false" | tee -a "$GITHUB_OUTPUT"
-            elif [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then scripts/already-tested.py "$1"
+            elif [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then touched+=("$1")
             else echo "$1=true" | tee -a "$GITHUB_OUTPUT"; fi
           }
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
           case "$EVENT" in
             pull_request) git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ;;
-            # If GitHub doesn't give the commit, everything counts as changed.
             merge_group | push)
-              git fetch --quiet --depth=1 origin "$BASE" && git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ||
-                rm -f "$RUNNER_TEMP/changed" ;;
+              if ! git fetch --quiet --depth=1 origin "$BASE" ||
+                ! git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed"; then
+                echo "::notice::Nobody knows what changed, so everything runs."
+                printf '%s\n' mac=true ios=true | tee -a "$GITHUB_OUTPUT"
+                exit
+              fi ;;
           esac
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
           # The iPhone build also compiles the shared tests.
           job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
+          if [ "${#touched[@]}" -gt 0 ]; then scripts/already-tested.py "${touched[@]}"; fi
 
   lint:
     runs-on: ubuntu-latest

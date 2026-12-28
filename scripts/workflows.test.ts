@@ -66,6 +66,8 @@ test("the queue and main start what changed since the commit they name, and ever
   };
   git("init", "-q");
   git("remote", "add", "origin", root);
+  const whole = commit("Mac/App.swift", "");
+  commit("FactoryKit/Shared.swift", "");
   const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $*"\n');
   commit("Phone/App.swift", "");
   commit("README.md", "");
@@ -77,7 +79,9 @@ test("the queue and main start what changed since the commit they name, and ever
   for (const event of ["merge_group", "push"]) {
     assert.equal(chosen(event, base), "mac=false\nasked: ios");
     assert.equal(chosen(event, last), "mac=false\nios=false");
-    assert.equal(chosen(event, "0".repeat(40)), "asked: mac\nasked: ios");
+    assert.equal(chosen(event, whole), "asked: mac ios");
+    // Then no older proof counts either.
+    assert.match(chosen(event, "0".repeat(40)), /^::notice::.*\nmac=true\nios=true$/);
   }
   assert.equal(chosen("pull_request", base), "mac=false\nios=true");
   assert.equal(chosen("schedule", ""), "mac=true\nios=true");
