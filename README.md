@@ -102,9 +102,9 @@ node --test 'scripts/*.test.ts' && node scripts/public-text.ts
 
 The first line formats the code as CI wants it. The second needs Node (`.nvmrc`) and holds references to private documents out of this public repository.
 
-CI runs three groups of jobs, and `ci-ok` is the one that a merge needs. `mac` builds the Mac app and tests it and the shared code. `ios` builds the iPhone app once and tests it on three simulators and in one run inside the app. A change starts only the group whose files it touches: in its pull request, in the merge queue and on `main`. The queue and `main` don't repeat tests that ran for the same files before; the job `changes` then says which run they rely on. Once a week `main` runs both groups in any case.
+CI has two groups of app tests, `mac` and `ios`. The check that a merge needs is `ci-ok`; it covers them, lint and security. `mac` builds the Mac app and tests it and the shared code. `ios` builds the iPhone app once and tests it on three simulators and in one run inside the app. A change starts only the group whose files it touches: in its pull request, in the merge queue and on `main`. The queue and `main` leave a group out only if CI can see that it passed for exactly the same files; the job `changes` then says in which run. Once a week `main` runs both groups in any case.
 
-A pull request gets into `main` only through the merge queue. `gh pr merge <number> --match-head-commit <commit>` puts it there, also when `main` has moved since. The queue joins it with `main`, waits for `ci-ok` on the result and merges exactly that commit. If a check fails or the two don't fit together, GitHub takes the pull request out of the queue again, and it stays open.
+A pull request gets into `main` only through the merge queue. Once `ci-ok` is green, `gh pr merge <number> --match-head-commit <commit>` puts it there, with the newest commit of the pull request. It may be behind `main`. The queue joins it with `main`, waits for `ci-ok` on the result and merges exactly that commit. If a check fails or the two don't fit together, GitHub takes the pull request out of the queue again, and it stays open.
 
 ## Open points
 
