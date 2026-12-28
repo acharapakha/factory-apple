@@ -27,20 +27,19 @@ def job(name, conclusion="success"):
     return {"name": name, "conclusion": conclusion}
 
 
-# A merge of a pull request that changed only the iPhone app.
+# A merge of a pull request that started both groups.
 GREEN = {
     "commits/merge": {"parents": [{"sha": "before"}, {"sha": "head"}], "commit": {"tree": {"sha": "files"}}},
     # What GitHub made of the pull request and main for the run.
     "commits/7a1": {"parents": [{"sha": "before"}, {"sha": "head"}], "commit": {"tree": {"sha": "files"}}},
     f"{RUNS} head": {"workflow_runs": [run(7, "head", "pull_request")]},
     f"{RUNS} merge": {"workflow_runs": []},
-    f"{RUNS} before": {"workflow_runs": [run(5, "before", "push")]},
-    "actions/runs/7/jobs": {"jobs": [job("changes (main, 7a1)"), job("mac", "skipped"), job("ios / build"), job("ios / ui-tests"), job("ci-ok")]},
+    "actions/runs/7/jobs": {"jobs": [job("changes (main, 7a1)"), job("mac / tests"), job("ios / build"), job("ios / ui-tests"), job("ci-ok")]},
 }
 
 
 class AlreadyTested(unittest.TestCase):
-    def decide(self, change=lambda answers: None, event="push", *groups):
+    def decide(self, change=lambda answers: None, event="push"):
         answers = copy.deepcopy(GREEN)
         change(answers)
         for answer in answers.values():
@@ -65,9 +64,9 @@ class AlreadyTested(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as folder:
                 output, summary = Path(folder, "output"), Path(folder, "summary")
-                subprocess.run([SCRIPT, *(groups or ("mac", "ios"))], check=True, timeout=30, capture_output=True, env=dict(
+                subprocess.run([SCRIPT, "mac", "ios"], check=True, timeout=30, capture_output=True, env=dict(
                     os.environ, GITHUB_API_URL=f"http://127.0.0.1:{server.server_port}", GITHUB_REPOSITORY="some/repo",
-                    GITHUB_SHA="merge", GITHUB_EVENT_NAME=event, GITHUB_TOKEN="made-up", BASE="before",
+                    GITHUB_SHA="merge", GITHUB_EVENT_NAME=event, GITHUB_TOKEN="made-up",
                     GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary)))
                 return output.read_text().split(), summary.read_text()
         finally:
@@ -77,15 +76,14 @@ class AlreadyTested(unittest.TestCase):
     def test_a_merge_of_tested_files_runs_nothing_again(self):
         output, summary = self.decide()
         self.assertEqual(output, ["mac=false", "ios=false"])
-        for evidence in ("https://example.com/7", "https://example.com/5"):
-            self.assertIn(evidence, summary)
+        self.assertIn("https://example.com/7", summary)
 
-    def test_a_group_that_was_skipped_goes_by_what_its_run_was_compared_with(self):
-        # Main moved on, and yet the files are the same.
-        def moved(answers):
-            answers["commits/7a1"]["parents"][0].update(sha="older")
-            answers[f"{RUNS} older"] = {"workflow_runs": [run(4, "older", "push", conclusion="failure")]}
-        self.assertEqual(self.decide(moved)[0], ["mac=true", "ios=false"])
+    def test_a_group_that_was_left_out_is_not_proven(self):
+        def skip(answers):
+            answers["actions/runs/7/jobs"]["jobs"][1:2] = [job("mac", "skipped")]
+
+        for event in ("merge_group", "push"):
+            self.assertEqual(self.decide(skip, event)[0], ["mac=true", "ios=false"])
 
     def test_everything_runs_without_a_proof(self):
         def pull_request(**more):
@@ -125,97 +123,55 @@ class AlreadyTested(unittest.TestCase):
         self.assertEqual(self.decide(own_run, "merge_group")[0], ["mac=false", "ios=false"])
         self.assertEqual(self.decide(other_files, "merge_group")[0], ["mac=true", "ios=true"])
 
-    def test_the_queue_runs_a_group_without_a_change_unless_its_base_is_proven(self):
-        def base(*found, jobs=(job("ci-ok"),)):
-            def change(answers):
-                answers[f"{RUNS} before"].update(workflow_runs=list(found))
-                answers["actions/runs/6/jobs"] = {"jobs": list(jobs)}
-            return change
-
-        def decide(change):
-            return self.decide(change, "merge_group", "ios", "--unchanged", "mac")
-
-        output, summary = decide(base(run(5, "before", "push")))
-        self.assertEqual(output, ["ios=false", "mac=false"])
-        self.assertIn("https://example.com/5", summary)
-        # The queue's run of a commit is over before main's run of it is.
-        for main in ([], [run(8, "before", "push", conclusion=None)]):
-            self.assertEqual(decide(base(queue(6, "before"), *main))[0], ["ios=false", "mac=false"])
-        for name, change in {
-            "red": base(run(5, "before", "push", conclusion="failure")),
-            "red on main after the queue": base(queue(6, "before"), run(8, "before", "push", conclusion="failure")),
-            "red on main before a run that isn't over": base(queue(6, "before"), run(8, "before", "push"),
-                run(9, "before", "schedule", head_branch="main", conclusion="failure"),
-                run(10, "before", "workflow_dispatch", head_branch="main", conclusion=None)),
-            "none": base(),
-            "not over": base(run(5, "before", "push", conclusion=None)),
-            "not over in the queue": base(queue(6, "before", conclusion=None)),
-            "not to the end": base(queue(6, "before"), jobs=[]),
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(decide(change)[0], ["ios=false", "mac=true"])
-
     def test_a_run_counts_for_every_group_that_it_ran(self):
         def two(first, second):
             def change(answers):
-                answers[f"{RUNS} before"].update(workflow_runs=[])
                 answers[f"{RUNS} head"]["workflow_runs"] = [run(first, "head", "pull_request"), run(second, "head", "pull_request")]
-                answers["actions/runs/8/jobs"] = {"jobs": [job("changes (main, 7a1)"), job("mac / build"), job("ios", "skipped"), job("ci-ok")]}
+                answers["actions/runs/7/jobs"]["jobs"][1:2] = [job("mac", "skipped")]
+                answers["actions/runs/8/jobs"] = {"jobs": [job("changes (main, 7a1)"), job("mac / tests"), job("ios", "skipped"), job("ci-ok")]}
             return change
 
-        # Neither the order of the runs nor a base without a proof takes a proof away.
         for order in ((7, 8), (8, 7)):
-            self.assertEqual(self.decide(two(*order), "merge_group", "ios", "--unchanged", "mac")[0], ["ios=false", "mac=false"])
+            self.assertEqual(self.decide(two(*order))[0], ["mac=false", "ios=false"])
+
+    def test_a_run_for_another_branch_says_nothing(self):
+        def other(first, second):
+            def change(answers):
+                answers[f"{RUNS} head"]["workflow_runs"] = [run(first, "head", "pull_request"), run(second, "head", "pull_request")]
+                answers["actions/runs/8/jobs"] = {"jobs": [job("changes (other, 7b2)"), job("ci-ok", "failure")]}
+            return change
+
+        for order in ((7, 8), (8, 7)):
+            self.assertEqual(self.decide(other(*order))[0], ["mac=false", "ios=false"])
 
     def test_main_goes_by_what_the_queue_ran(self):
-        def queued(jobs=(job("mac", "skipped"), job("ios / build"), job("ci-ok")), files="others", **more):
+        def queued(jobs, files="others", **more):
             def change(answers):
+                # Behind another pull request in the queue, the merge holds other files than the pull request.
                 answers["commits/7a1"]["commit"]["tree"].update(sha=files)
                 answers[f"{RUNS} merge"]["workflow_runs"].append(queue(9, "merge", **more))
                 answers["actions/runs/9/jobs"] = {"jobs": list(jobs)}
             return change
 
-        # Behind another pull request in the queue, the merge holds other files than the pull request.
-        output, summary = self.decide(queued(), "push", "ios", "--unchanged", "mac")
-        self.assertEqual(output, ["ios=false", "mac=false"])
-        for evidence in ("https://example.com/9", "https://example.com/5"):
-            self.assertIn(evidence, summary)
+        everything = [job("mac / tests"), job("ios / build"), job("ci-ok")]
+        output, summary = self.decide(queued(everything))
+        self.assertEqual(output, ["mac=false", "ios=false"])
+        self.assertIn("https://example.com/9", summary)
 
         # The queue left out what the pull request had proven, and that proof is gone.
         def gone(answers):
-            queued([job("mac / build"), job("ios", "skipped"), job("ci-ok")], files="files")(answers)
+            queued([job("mac / tests"), job("ios", "skipped"), job("ci-ok")], files="files")(answers)
             answers[f"{RUNS} head"]["workflow_runs"][0].update(conclusion="failure")
         self.assertEqual(self.decide(gone)[0], ["mac=false", "ios=true"])
         for name, change in {
-            "red": queued(conclusion="failure"),
-            "red, though the pull request was green with the same files": queued(files="files", conclusion="failure"),
-            "not over": queued(conclusion=None),
-            "for another branch": queued(head_branch="gh-readonly-queue/other/pr-1-before"),
-            "without its last job": queued([job("ios / build")]),
+            "red": queued(everything, conclusion="failure"),
+            "red, though the pull request was green with the same files": queued(everything, files="files", conclusion="failure"),
+            "not over": queued(everything, conclusion=None),
+            "for another branch": queued(everything, head_branch="gh-readonly-queue/other/pr-1-before"),
+            "without its last job": queued(everything[:-1]),
         }.items():
             with self.subTest(name):
                 self.assertEqual(self.decide(change)[0], ["mac=true", "ios=true"])
-
-    def test_a_group_that_was_skipped_needs_a_green_main(self):
-        def main(*found):
-            return lambda answers: answers[f"{RUNS} before"].update(workflow_runs=list(found))
-
-        green, red = run(5, "before", "push"), run(6, "before", "push", conclusion="failure")
-        for name, change in {
-            "red": main(red),
-            "none": main(),
-            "red after green": main(green, red),
-            "a red weekly run after green": main(green, run(6, "before", "schedule", head_branch="main", conclusion="failure")),
-            "not over": main(run(6, "before", "push", conclusion=None)),
-            "green on another branch": main(run(5, "before", "push", head_branch="other")),
-            "green in a pull request from a branch called main": main(run(5, "before", "pull_request", head_branch="main")),
-            "more runs than shown": lambda answers: answers[f"{RUNS} before"].update(total_count=101),
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(self.decide(change)[0], ["mac=true", "ios=false"])
-        self.assertEqual(self.decide(main(run(4, "before", "push", conclusion="failure"), green))[0], ["mac=false", "ios=false"])
-        # A job that has another name now left no trace, so nobody knows what happened to it.
-        self.assertEqual(self.decide(lambda answers: answers["actions/runs/7/jobs"]["jobs"].pop(1))[0], ["mac=true", "ios=false"])
 
 
 if __name__ == "__main__":

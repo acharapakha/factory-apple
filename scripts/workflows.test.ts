@@ -38,8 +38,8 @@ test("neither the tests on the phone nor the reading of their results may fail i
   for (const part of [head, ...deciding]) assert.doesNotMatch(part, /continue-on-error/);
 });
 
-// Why: a commit in the queue can hold more than its last change, and a group that is left out without a proof reaches main.
-test("the queue asks for a proof of every group, and compares with the commit that it names", (t) => {
+// Why: a commit in the queue can hold more than its last change, and what is left out there reaches main untested.
+test("the queue and main start what changed since the commit they name, and everything if they can't read it", (t) => {
   const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   const script = ci
     .split("- id: select")[1]
@@ -47,11 +47,13 @@ test("the queue asks for a proof of every group, and compares with the commit th
     ?.split(/\n {0,8}\S/)[0]
     ?.replace(/^ {10}/gm, "");
   assert.ok(script);
+  // A pull request's event has a "before" too: its own last commit.
+  assert.match(ci, /BASE: \$\{\{ github\.event\.merge_group\.base_sha \|\| github\.event_name == 'push' && github\.event\.before \|\| 'HEAD\^1' \}\}/);
   const root = mkdtempSync(join(tmpdir(), "queue-"));
   t.after(() => rmSync(root, { recursive: true }));
   const temp = join(root, ".git");
   const run = (program: string, args: string[], env = {}) =>
-    execFileSync(program, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+    execFileSync(program, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env }, stdio: "pipe" }).trim();
   const git = (...args: string[]) =>
     run("git", ["-c", "user.name=a", "-c", "user.email=a@example.invalid", "-c", "core.hooksPath=/dev/null", ...args]);
   const commit = (path: string, text: string) => {
@@ -64,15 +66,19 @@ test("the queue asks for a proof of every group, and compares with the commit th
   };
   git("init", "-q");
   git("remote", "add", "origin", root);
-  const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $BASE $*"\n');
+  const base = commit("scripts/already-tested.py", '#!/bin/sh\necho "asked: $*"\n');
   commit("Phone/App.swift", "");
   commit("README.md", "");
   const chosen = (EVENT: string, BASE: string) => {
     rmSync(join(temp, "changed"), { force: true });
     return run("bash", ["-e", "-c", script], { EVENT, BASE, RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output") });
   };
-  assert.equal(chosen("merge_group", base), `asked: ${base} ios --unchanged mac`);
-  assert.equal(chosen("pull_request", base), "ios=true\nmac=false");
-  assert.equal(chosen("push", "HEAD^1"), `asked: ${git("rev-parse", "HEAD^1")} --unchanged mac ios`);
-  assert.equal(chosen("schedule", "HEAD^1"), "mac=true\nios=true");
+  const last = git("rev-parse", "HEAD^1");
+  for (const event of ["merge_group", "push"]) {
+    assert.equal(chosen(event, base), "mac=false\nasked: ios");
+    assert.equal(chosen(event, last), "mac=false\nios=false");
+    assert.equal(chosen(event, "0".repeat(40)), "asked: mac\nasked: ios");
+  }
+  assert.equal(chosen("pull_request", base), "mac=false\nios=true");
+  assert.equal(chosen("schedule", ""), "mac=true\nios=true");
 });

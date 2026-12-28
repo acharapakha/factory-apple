@@ -5,9 +5,9 @@ name: ci
 #   security  (the workflows themselves)
 #                                          all of them ── ci-ok (the one required check)
 #
-# On a pull request each group runs only when its files changed. In the merge queue too, compared with the commit that the
-# queue put it on. The queue and main don't repeat what is already proven for the same files: scripts/already-tested.py
-# says when that is so. Once a week both groups run in any case.
+# Each group runs only when its files changed: on a pull request, in the merge queue, and on main. The queue and main don't
+# repeat tests that ran for the same files before: scripts/already-tested.py says when that is so. Once a week both groups
+# run in any case.
 on:
   pull_request:
   push:
@@ -49,39 +49,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Two commits: HEAD^1 is what a pull request goes into, and what main had before a merge.
-          fetch-depth: 2
+          # Two commits: HEAD^1 is what the pull request goes into.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - id: select
         env:
           EVENT: ${{ github.event_name }}
-          # What the change goes into.
-          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
+          # What the change goes into: HEAD^1 for a pull request, else what the queue put it on, or what main had before.
+          BASE: ${{ github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || 'HEAD^1' }}
           # Only already-tested.py asks GitHub.
           GITHUB_TOKEN: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && github.token || '' }}
         run: |
           # Files that neither app nor its tests are made of. Everything else starts the group it may belong to, new folders too.
           neither='.*\.md$|LICENSE$|\.editorconfig$|\.swift-format$|\.nvmrc$|\.git(ignore|attributes)$|\.github/(CODEOWNERS|dependabot\.yml)$|scripts/(.*\.ts|(test_)?already.tested\.py)$'
-          changed=() unchanged=()
           job() {
             # grep ends with 1 when nothing is left, and with 2 when it failed. That must not skip a job.
             if [ -f "$RUNNER_TEMP/changed" ]; then
               count=$(grep -czvE "^($neither|$2)" "$RUNNER_TEMP/changed") || [ $? -eq 1 ]
             else count=1; fi
-            if [ "$count" -gt 0 ]; then changed+=("$1"); else unchanged+=("$1"); fi
+            if [ "$count" -eq 0 ]; then echo "$1=false" | tee -a "$GITHUB_OUTPUT"
+            elif [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then scripts/already-tested.py "$1"
+            else echo "$1=true" | tee -a "$GITHUB_OUTPUT"; fi
           }
           # -z: without it, Git quotes a name with special characters, and no pattern above finds it.
-          if [ "$EVENT" = merge_group ]; then git fetch --quiet --depth=1 origin "$BASE"; fi
-          case "$EVENT" in pull_request | merge_group | push) git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ;; esac
+          case "$EVENT" in
+            pull_request) git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ;;
+            # If GitHub doesn't give the commit, everything counts as changed.
+            merge_group | push)
+              git fetch --quiet --depth=1 origin "$BASE" && git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed" ||
+                rm -f "$RUNNER_TEMP/changed" ;;
+          esac
           job mac 'Phone/|PhoneUITests/|check/|scripts/start-simulator\.sh$|\.github/workflows/ios\.yml$'
           # The iPhone build also compiles the shared tests.
           job ios 'Mac/|contract/|scripts/generate-tokens\.py$|\.github/workflows/mac\.yml$'
-          if [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then
-            # What gets to main is proven as a whole. So a group without a change needs a proof, too.
-            BASE=$(git rev-parse "$BASE") scripts/already-tested.py "${changed[@]}" --unchanged "${unchanged[@]}"
-          else
-            for name in "${changed[@]}"; do echo "$name=true"; done | tee -a "$GITHUB_OUTPUT"
-            for name in "${unchanged[@]}"; do echo "$name=false"; done | tee -a "$GITHUB_OUTPUT"
-          fi
 
   lint:
     runs-on: ubuntu-latest
