@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg">
+  <img src="assets/mark-light.svg" width="64" alt="Factory mark: three blocks that form an F">
+</picture>
+
 # Factory for Mac and iPhone
 
 The apps with which an owner looks after a [factory](https://github.com/acharapakha/factory): what needs a decision, the board, each item and each change. The factory itself, called the engine here, lives in its own repository and works without them.
