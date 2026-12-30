@@ -15,6 +15,8 @@ public final class CommandController {
   public static let stuckText = "This device can't put this message away now. Unlock it, then press OK again."
   @ObservationIgnored private var isLeaving = false
   @ObservationIgnored private let subject: FactoryCommand.Subject?
+  /// Told of each answer to a command, however late it comes.
+  @ObservationIgnored var whenAnswered: (FactoryCommand) -> Void = { _ in }
 
   /// It takes up a command from before that is not settled: one about `subject`, or any without that.
   init(_ source: any FactorySource, about subject: FactoryCommand.Subject? = nil) {
@@ -50,6 +52,8 @@ public final class CommandController {
         && queue.state.value?.answer?.tickets.first { $0.key == key } == seen
     case .resume(let id, let seen): item(id, .resume, seen)
     case .cancel(let id, let seen, _): item(id, .cancel, seen)
+    // `FactoryDesk` says it: neither the board nor the queue knows who would read it.
+    case .instruct: false
     case .approve, .reject, .withdraw: false
     }
   }
@@ -65,9 +69,9 @@ public final class CommandController {
     }
   }
   private func settle(_ command: FactoryCommand, _ answer: CommandAnswer) {
-    if state.apply(.answered(command.id, answer)), answer == .done, let digest = command.action.digest {
-      done = (command.action.kind, digest, .now)
-    }
+    guard state.apply(.answered(command.id, answer)) else { return }
+    if answer == .done, let digest = command.action.digest { done = (command.action.kind, digest, .now) }
+    whenAnswered(command)
   }
   func takeUp(_ command: FactoryCommand, _ why: CommandState.Unresolved?) {
     guard state.apply(.found(command)) else { return }

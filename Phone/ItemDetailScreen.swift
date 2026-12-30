@@ -31,6 +31,8 @@ struct ItemDetailScreen: View {
         LoadingCard("Loading item…")
       } else {
         FactoryEmptyState(title: "Item not found", message: "This item is no longer on the board.", tone: .neutral)
+        // The board holds only the newest items. What was said to this one is still there.
+        if let conversation = desk.conversation(itemID) { conversationSection(conversation) }
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
@@ -39,12 +41,14 @@ struct ItemDetailScreen: View {
     .navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
     .task(id: phase == .background) {
       guard phase != .background else { return }
-      async let d: Void = detail.run(); async let c: Void = command.run(); _ = await (d, c)
+      async let d: Void = detail.run(); async let c: Void = command.run()
+      async let said: Void? = desk.conversation(itemID)?.run()
+      _ = await (d, c, said)
     }
   }
 
   /// After a refusal the project has to be readable again before anything of it is asked for.
-  private func refresh() async { await desk.refresh(); await detail.refresh() }
+  private func refresh() async { await desk.refresh(); await detail.refresh(); await desk.conversation(itemID)?.refresh() }
 
   @ViewBuilder
   private func itemBody(_ item: WorkItem) -> some View {
@@ -77,6 +81,7 @@ struct ItemDetailScreen: View {
     }
 
     itemActions(item, status: status)
+    if let conversation = desk.conversation(itemID) { conversationSection(conversation) }
 
     SectionHeading(title: "History")
     FactoryCard {
@@ -149,6 +154,34 @@ struct ItemDetailScreen: View {
   }
 
   @ViewBuilder
+  private func conversationSection(_ conversation: ScreenController<Conversation>) -> some View {
+    if case .failed(let problem) = conversation.state {
+      SectionHeading(title: "Conversation with the agent")
+      FactoryBanner(tone: .attention, title: "Conversation could not be read", message: problem.text)
+      Button("Try again") { Task { await conversation.refresh() } }.buttonStyle(PhoneButtonStyle(.secondary))
+    } else if case .loading = conversation.state {
+      SectionHeading(title: "Conversation with the agent")
+      LoadingCard("Reading the conversation…")
+    } else if let value = conversation.state.value, !value.isEmpty {
+      SectionHeading(title: "Conversation with the agent")
+      if board.state.isFresh {
+        StaleBanner(state: conversation.state, isAsking: conversation.isAsking) { await conversation.refresh() }
+      }
+      if value.entries.isEmpty {
+        Text("Nothing was said yet.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
+      } else {
+        FactoryCard {
+          ForEach(value.entries) { SaidEntry(entry: $0) }
+        }
+      }
+      if desk.offers(.item(itemID)).contains(.instruct) {
+        Button("Tell the agent…") { desk.confirm(.command(.instruct), about: .item(itemID)) }
+          .buttonStyle(PhoneButtonStyle(.primary))
+      }
+    }
+  }
+
+  @ViewBuilder
   private func usageSection(_ usage: Usage?) -> some View {
     SectionHeading(title: "Usage")
     if let usage {
@@ -172,6 +205,19 @@ struct ItemDetailScreen: View {
     } else {
       Text("Usage could not be read.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     }
+  }
+}
+
+struct SaidEntry: View {
+  @Environment(\.factoryTheme) private var theme
+  let entry: Conversation.Entry
+  var body: some View {
+    VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+      Text(entry.speaker).factoryFont(.detailStrong).foregroundStyle(theme.heading)
+      if entry.isQuote { QuoteBlock(text: entry.text) } else { Text(entry.text).factoryFont(.body) }
+      ForEach(Array(entry.options.enumerated()), id: \.offset) { QuoteBlock(text: "\($0 + 1). \($1)") }
+      if let note = entry.note { Text(note).factoryFont(.detail).foregroundStyle(theme.textSecondary) }
+    }.fixedSize(horizontal: false, vertical: true)
   }
 }
 

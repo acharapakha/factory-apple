@@ -34,6 +34,8 @@ public protocol FactorySource: Sendable {
   func board() async throws(SourceProblem) -> Board
   func approval(_ id: ApprovalID) async throws(SourceProblem) -> ApprovalCard
   func detail(of item: ItemID) async throws(SourceProblem) -> ItemDetail
+  /// What was said to the agent of an item and what it asked. Asked only where `readsConversations` says so.
+  func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation
   func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue
   /// What the ticket says now, with the mark of exactly this text.
   func text(of ticket: TicketKey) async throws(SourceProblem) -> TicketAnswer
@@ -44,6 +46,8 @@ public protocol FactorySource: Sendable {
   /// Whether this command can be sent through this source. Without that a screen shows what waits and says where to
   /// decide.
   func takes(_ kind: FactoryCommand.Kind) -> Bool
+  /// A project can be there to read alone, so this doesn't follow from what it takes.
+  var readsConversations: Bool { get }
   /// How the factory wants this request confirmed. It can start a question there that ends after some minutes.
   func question(for approval: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion
   /// The owner left a confirmation without sending it.

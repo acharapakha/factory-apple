@@ -90,6 +90,9 @@
       func detail(of item: ItemID) async throws(SourceProblem) -> ItemDetail {
         return try await base.detail(of: item)
       }
+      func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
+        try await base.conversation(about: item)
+      }
       func queue(_ r: QueueRefresh) async throws(SourceProblem) -> TicketQueue {
         let answer = if let queueOverride { queueOverride } else { try await base.queue(r) }
         queueCalls += 1
@@ -108,6 +111,7 @@
         return stream
       }
       nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool { true }
+      nonisolated var readsConversations: Bool { true }
       func question(for a: ApprovalID, digest d: Digest) async throws(SourceProblem) -> ApprovalQuestion {
         if questions != answered { overlap = true }
         questions += 1
@@ -816,6 +820,13 @@
               await board.refresh()
               return board.state.value?.item("item-38")?.status.attention == .cancelled
             }
+
+            desk.open(.item("item-40"))
+            await desk.conversation("item-40")?.refresh()
+            let instruct = try await confirm(desk, .instruct, .item("item-40"))
+            try expect(await desk.carryOut(instruct.id, "Use the short form"), "instruction sent")
+            try expect(
+              desk.conversation("item-40")?.state.value?.entries.last?.text == "Use the short form", "instruction shown")
           }
         ),
 

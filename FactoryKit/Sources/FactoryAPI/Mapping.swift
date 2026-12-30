@@ -125,3 +125,28 @@ extension TicketText {
       revision: wire.revision)
   }
 }
+
+extension Conversation {
+  init(_ wire: Wire.WriterConversation) {
+    var options: [String: [String]] = [:]
+    let entries = wire.entries.enumerated().map { index, entry in
+      switch entry {
+      case .remark(let remark): return Entry(id: remark.id, .instruction(writtenLines(remark.text), Open(remark.state.word)))
+      case .question(let asked):
+        options[asked.id] = asked.options.map(written)
+        return Entry(
+          id: asked.id, .question(writtenLines(asked.text), options: asked.options.map(written), Open(asked.state.word)))
+      case .answer(let answer):
+        // They are named o1, o2 and so on, in the order shown.
+        let place = answer.optionId.hasPrefix("o") ? Int(answer.optionId.dropFirst()) : nil
+        let shown = options[answer.askId] ?? []
+        let chosen = place.flatMap { shown.indices.contains($0 - 1) ? shown[$0 - 1] : nil }
+        return Entry(id: answer.id, .choice(chosen, Open(answer.state.word)))
+      case .other: return Entry(id: "unknown-\(index)", .unknown)
+      }
+    }
+    self.init(
+      writer: wire.runId.map { Writer(run: $0, revision: wire.revision, reviewedThrough: wire.reviewedThrough) },
+      entries: entries)
+  }
+}

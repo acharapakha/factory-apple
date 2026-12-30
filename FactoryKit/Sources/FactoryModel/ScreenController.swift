@@ -12,6 +12,7 @@ import Observation
   fileprivate let queues = NSHashTable<ScreenController<TicketQueue>>.weakObjects()
   fileprivate let cards = NSHashTable<ScreenController<ApprovalCard>>.weakObjects()
   fileprivate let details = NSHashTable<ScreenController<ItemDetail>>.weakObjects()
+  fileprivate let conversations = NSHashTable<ScreenController<Conversation>>.weakObjects()
   private let desks = NSHashTable<FactoryDesk>.weakObjects()
   func follow(_ desk: FactoryDesk) { desks.add(desk) }
   /// How often access was lost. What was kept before the last time may no longer be shown.
@@ -33,6 +34,7 @@ import Observation
     for queue in queues.allObjects { queue.invalidate() }
     for card in cards.allObjects { card.invalidate() }
     for detail in details.allObjects { detail.invalidate() }
+    for conversation in conversations.allObjects { conversation.invalidate() }
     for desk in desks.allObjects { desk.accessWasLost(problem) }
   }
 }
@@ -125,6 +127,14 @@ public final class ScreenController<Value: Sendable> {
     await asked.value
   }
 
+  /// Something was changed. What is known, and the answer to a question from before that, says nothing about it.
+  func outdate() {
+    question?.cancel()
+    question = nil
+    isAsking = false
+    answer.apply(.clock(.distantFuture))
+  }
+
   /// Marks an answer that has become old. `run` does this by itself.
   public func look() { answer.apply(.clock(now())) }
 }
@@ -150,6 +160,16 @@ extension ScreenController where Value == ItemDetail {
     let screen = ScreenController(changes: source.changes) { () throws(SourceProblem) in try await source.detail(of: item) }
     screen.boardReads = source.boardReads
     source.boardReads.details.add(screen)
+    return screen
+  }
+}
+extension ScreenController where Value == Conversation {
+  static func conversation(about item: ItemID, _ source: any FactorySource) -> ScreenController {
+    let screen = ScreenController(changes: source.changes) { () throws(SourceProblem) in
+      try await source.conversation(about: item)
+    }
+    screen.boardReads = source.boardReads
+    source.boardReads.conversations.add(screen)
     return screen
   }
 }

@@ -29,6 +29,7 @@ struct ConfirmationSheet: View {
     case .command(.withdraw): ("Take back approval", .danger)
     case .command(.start): ("Start ticket", .primary)
     case .command(.cancel): ("End item", .danger)
+    case .command(.instruct): ("Send to agent", .primary)
     case .command(.resume): ("Let stopped run go on", .primary)
     case .giveUp: ("Stop asking", .danger)
     }
@@ -85,12 +86,16 @@ struct ConfirmationSheet: View {
   private func isAsking(_ active: Confirmation) -> Bool {
     if case .approval(let id) = active.subject, desk.approval(id)?.card.isAsking == true { return true }
     if case .ticket = active.subject, desk.queue.isAsking { return true }
+    if active.what == .command(.instruct), case .item(let id) = active.subject, desk.conversation(id)?.isAsking == true {
+      return true
+    }
     return desk.board.isAsking
   }
   private func checkNow(_ active: Confirmation) async {
     async let board: Void = desk.refresh()
     if case .approval(let id) = active.subject { await desk.approval(id)?.card.refresh() }
     if case .ticket = active.subject { await desk.queue.refresh() }
+    if active.what == .command(.instruct), case .item(let id) = active.subject { await desk.conversation(id)?.refresh() }
     await board
   }
 
@@ -131,6 +136,22 @@ struct ConfirmationSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .factoryRead(reading)
+      }
+    case .writer(let writer):
+      VStack(alignment: .leading, spacing: FactorySpacing.lg) {
+        OutsideTitleView(
+          desk.outsideTitle(of: active.subject), .h2, isHeading: true, otherwise: desk.name(of: active.subject))
+        ForEach(active.said) { SaidEntry(entry: $0) }
+        Text(
+          "The factory keeps this for the agent's next turn. If the run ends before that, no agent reads it. It can't be taken back. It approves nothing."
+        )
+        .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
+        FactoryKeyValueRow("Run", value: writer.run, monospacedValue: true)
+      }
+      .factoryRead(reading)
+      PhoneField(label: "Your instruction", prompt: "What should the agent know?", text: $words)
+      if let problem = active.problem(with: words) {
+        Text(problem).factoryFont(.detail).foregroundStyle(theme.text(.attention))
       }
     case .item(let item):
       heading(item.ticket.rawValue)

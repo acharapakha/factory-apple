@@ -98,6 +98,7 @@ final class Desk {
     } else if let place {
       if let command = core.command(place) { asked.append(command.ask) }
       if let detail { asked.append(detail.refresh) }
+      if case .item(let id) = place, let conversation = core.conversation(id) { asked.append(conversation.refresh) }
       switch place {
       case .approval(let id): if let approval = core.approval(id) { asked.append(approval.card.refresh) }
       case .ticket: asked.append(queue.refresh)

@@ -16,6 +16,7 @@
     private var records: [ItemRecord] = []
     private var cards: [ApprovalID: ApprovalCard] = [:]
     private var tickets = TicketQueue(answer: nil, failure: nil, isAsking: false, canRefreshFrom: nil)
+    private var said: [ItemID: [Conversation.Entry]] = [:]
     private var isFilled = false
     /// When each request that followed a withdrawal was asked.
     private var askedAnew: [ApprovalID: Date] = [:]
@@ -45,6 +46,7 @@
       isFilled = true
       records = fixtures.open + fixtures.ended
       tickets = fixtures.queue
+      said = fixtures.said
       var critical: ChangeAnswer?
       var harmless: ChangeAnswer?
       switch scenario {
@@ -98,6 +100,19 @@
       return fixtures.detail(of: item)
     }
 
+    public func conversation(about item: ItemID) async throws(SourceProblem) -> Conversation {
+      try await answer()
+      return talk(about: item)
+    }
+    private func talk(about item: ItemID) -> Conversation {
+      let entries = said[item] ?? []
+      let isAtWork = records.first { $0.id == item }?.facts.tasks?.contains { $0.phase == .known(.inTurn) } == true
+      return Conversation(
+        writer: isAtWork
+          ? .init(run: "run-of-\(item)", revision: String(entries.count), reviewedThrough: entries.count) : nil,
+        entries: entries)
+    }
+
     public func queue(_ refresh: QueueRefresh) async throws(SourceProblem) -> TicketQueue {
       try await answer()
       // Like the real one it asks the tracker anew when its answer is ten minutes old.
@@ -130,6 +145,7 @@
     // MARK: Commands
 
     public nonisolated func takes(_: FactoryCommand.Kind) -> Bool { true }
+    public nonisolated var readsConversations: Bool { true }
 
     public func question(for approval: ApprovalID, digest: Digest) async throws(SourceProblem) -> ApprovalQuestion {
       try await answer()
@@ -230,6 +246,9 @@
         case .openWork: return .other(code: "open_item")
         default: return .notAllowed
         }
+      case .instruct(let id, let seen, _):
+        guard let writer = talk(about: id).writer else { return .other(code: "writer_finished") }
+        return writer == seen ? nil : .notAsShown
       case .resume(let id, let seen), .cancel(let id, let seen, _):
         let item = records.first { $0.id == id }
         if seen == nil || item?.version != seen { return .notAsShown }
@@ -239,7 +258,7 @@
     private static func decided(_ action: FactoryCommand.Action) -> ApprovalID? {
       switch action {
       case .approve(let id, _, _), .reject(let id, _, _): id
-      case .withdraw, .start, .resume, .cancel: nil
+      case .withdraw, .start, .instruct, .resume, .cancel: nil
       }
     }
     private func refusal(_ id: ApprovalID, _ digest: Digest) -> Refusal? {
@@ -253,6 +272,13 @@
       case .reject(let id, _, _): close(id, approved: false)
       case .withdraw(let id, _): withdraw(id)
       case .start(let key, _, _): start(key)
+      case .instruct(let id, _, let text):
+        let entry = "said-\((said[id]?.count ?? 0) + 1)"
+        said[id, default: []].append(.init(id: entry, .instruction(text, .known(.pending))))
+        later(5) { source in
+          guard let index = source.said[id]?.firstIndex(where: { $0.id == entry }) else { return }
+          source.said[id]?[index] = .init(id: entry, .instruction(text, .known(.received)))
+        }
       case .resume(let id, _):
         change(id) {
           $0.waitsFor = nil

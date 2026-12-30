@@ -12,6 +12,8 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     /// With the lines that have to stand beside the button.
     case request(Digest, [ApprovalCard.Line])
     case item(ItemRecord)
+    /// The agent that would read an instruction, and all that was said before it.
+    case writer(Conversation.Writer)
     case ticket(TicketQueue.Ticket)
     case sent(FactoryCommand)
   }
@@ -28,10 +30,12 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   public let subject: FactoryCommand.Subject
   public let facts: Facts
   public internal(set) var readiness: Readiness
-  /// Whether all that has to be read before this very yes was on the screen. An approval and a start ask for that.
+  /// Whether all that has to be read before this very yes was on the screen. An approval, a start and an instruction ask for that.
   public internal(set) var isRead: Bool
   /// What the ticket says that is to be started. Nil until the factory has said it.
   public internal(set) var text: TicketText?
+  /// What was said to the agent and by it, as it was when this was made. An instruction is an answer to all of it.
+  public internal(set) var said: [Conversation.Entry] = []
   /// What is different since the owner has read this ticket before.
   public internal(set) var changes: [String] = []
   /// Why the button is off as long as that is not so.
@@ -40,7 +44,17 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
   /// Whether the button works with this code or reason.
   public func isComplete(_ words: String) -> Bool {
     guard isRead, case .ready(let needsCode) = readiness else { return false }
-    return !Self.trimmed(words).isEmpty || !(needsCode || what == .command(.reject))
+    let words = Self.trimmed(words)
+    if problem(with: words) != nil { return false }
+    return !words.isEmpty || !(needsCode || what == .command(.reject) || what == .command(.instruct))
+  }
+
+  /// Why the factory would refuse this instruction whatever was said before. The text would be lost then.
+  public func problem(with words: String) -> String? {
+    guard what == .command(.instruct) else { return nil }
+    let words = Self.trimmed(words)
+    if words.utf8.count > Conversation.longest { return "This is too long to send. The factory takes 64 KB at most." }
+    return words.unicodeScalars.contains("\0") ? "This holds a character that can't be sent. Type the text anew." : nil
   }
 
   static func trimmed(_ words: String) -> String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -53,6 +67,7 @@ public struct Confirmation: Identifiable, Equatable, Sendable {
     case (.command(.reject), .approval(let id), .request(let digest, _)): .reject(id, digest: digest, reason: words)
     case (.command(.withdraw), .approval(let id), .request(let digest, _)): .withdraw(id, digest: digest)
     case (.command(.start), _, .ticket(let ticket)): .start(ticket.key, seen: ticket, revision: text?.revision)
+    case (.command(.instruct), .item(let id), .writer(let writer)): .instruct(id, seen: writer, text: words)
     case (.command(.resume), _, .item(let item)): .resume(item.id, seen: item.version)
     case (.command(.cancel), _, .item(let item)): .cancel(item.id, seen: item.version, reason: given)
     default: nil

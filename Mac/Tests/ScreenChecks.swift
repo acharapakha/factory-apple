@@ -15,7 +15,7 @@
   /// cut or too pale, and what stands outside the window.
   @Suite(.serialized, .timeLimit(.minutes(2))) struct ScreenChecks {
     enum Shown: String, CaseIterable {
-      case queue, board, item, decision, signIn, start, approval, projects
+      case queue, board, item, conversation, decision, signIn, start, approval, projects
 
       /// What it must say and what must be there to use, in every theme and text size.
       var required: (texts: Set<String>, controls: Set<String>) {
@@ -35,6 +35,13 @@
               "Ticket title, \"Keep the filter*", "Now", "History", "Review by a second agent", "What the agents used",
               "What you can do",
             ], ["Open pull request 118", "End it…", "Close"]
+          )
+        case .conversation:
+          (
+            [
+              "Conversation with the agent", "The agent asks", "“Should a postcode*", "The agent has read this.",
+              "What should the agent know?", "The factory keeps this for the agent*",
+            ], ["Your instruction", "Go back", "Send to the agent"]
           )
         case .decision:
           (
@@ -76,7 +83,8 @@
     }
     /// The window as it opens, in both text sizes. A long page also stands in one so high that nothing is out of sight.
     private static func windows(_ shown: Shown) -> [(Double, CheckTextSize)] {
-      [(780, .normal), (780, .largest)] + ([.board, .item, .decision, .projects].contains(shown) ? [(2_600, .normal)] : [])
+      [(780, .normal), (780, .largest)]
+        + ([.board, .item, .conversation, .decision, .projects].contains(shown) ? [(2_600, .normal)] : [])
     }
 
     @Test(arguments: Shown.allCases, CheckTheme.allCases) func nothingIsWrong(on shown: Shown, in theme: CheckTheme) async throws
@@ -163,6 +171,10 @@
       // The list says the same as the picture, and is there until that is made.
       case .board: return try await stage(BoardPage(desk: desk)) { text == .largest || desk.boardPlace.picture != nil }
       case .item: desk.open(.item("item-38"))
+      case .conversation:
+        desk.open(.item("item-40"))
+        await desk.core.conversation("item-40")?.refresh()
+        desk.core.confirm(.command(.instruct), about: .item("item-40"))
       case .decision, .approval:
         desk.open(.approval("approval-41"))
         await desk.core.approval("approval-41")?.card.refresh()
