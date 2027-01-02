@@ -34,7 +34,9 @@ struct ItemDetailScreen: View {
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      VStack(spacing: 0) { CommandDock(controller: command); actions }
+      VStack(spacing: 0) {
+        CommandDock(controller: command); actions
+      }
     }
     .refreshable { await refresh() }
     .navigationTitle(board.state.value?.item(itemID)?.ticket.rawValue ?? itemID.rawValue)

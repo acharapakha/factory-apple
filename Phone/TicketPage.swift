@@ -15,8 +15,12 @@ struct TicketHeader: View {
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: FactorySpacing.sm) { name.fixedSize(); Spacer(minLength: 0); chip.fixedSize() }
-      VStack(alignment: .leading, spacing: FactorySpacing.xs) { name; chip }
+      HStack(spacing: FactorySpacing.sm) {
+        name.fixedSize(); Spacer(minLength: 0); chip.fixedSize()
+      }
+      VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+        name; chip
+      }
     }
     OutsideTitleView(title, .h2, isHeading: true)
     if let bar { FactoryProgressBar(bar, label: barText) }
@@ -50,8 +54,12 @@ struct StageList: View {
         if part != path.parts.first { Rectangle().fill(theme.border).frame(height: FactoryMetrics.borderWidth) }
         let isHere = part == path.here
         ViewThatFits(in: .horizontal) {
-          HStack(spacing: FactorySpacing.sm) { name(part).fixedSize(); Spacer(minLength: 0); word(part).fixedSize() }
-          VStack(alignment: .leading, spacing: 2) { name(part); word(part) }.frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: FactorySpacing.sm) {
+            name(part).fixedSize(); Spacer(minLength: 0); word(part).fixedSize()
+          }
+          VStack(alignment: .leading, spacing: 2) {
+            name(part); word(part)
+          }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .factoryFont(isHere ? .bodyStrong : .body)
         .foregroundStyle(isHere && isFresh ? theme.link : theme.text)
