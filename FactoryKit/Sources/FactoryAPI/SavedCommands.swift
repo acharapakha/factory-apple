@@ -2,8 +2,28 @@ import FactoryModel
 import Foundation
 import Synchronization
 
+/// What a device that keeps no data of the factory holds of its notes: the same bytes that a file would hold, in memory
+/// only. Nothing of it survives the end of the app.
+final class NotesInMemory: Sendable {
+  private let held = Mutex<[String: [String: Data]]>([:])
+  func entries(in folder: String) -> [(name: String, data: Data)] {
+    held.withLock { ($0[folder] ?? [:]).map { (name: $0.key, data: $0.value) } }
+  }
+  func data(_ name: String, in folder: String) -> Data? { held.withLock { $0[folder]?[name] } }
+  func set(_ data: Data, _ name: String, in folder: String) { held.withLock { $0[folder, default: [:]][name] = data } }
+  func remove(_ name: String, in folder: String) { held.withLock { _ = $0[folder]?.removeValue(forKey: name) } }
+  func remove(where isGone: (Data) -> Bool) {
+    held.withLock { folders in
+      for folder in folders.keys { folders[folder] = folders[folder]?.filter { !isGone($0.value) } }
+    }
+  }
+  var all: [Data] { held.withLock { $0.values.flatMap(\.values) } }
+  func clear() { held.withLock { $0 = [:] } }
+}
+
 /// The commands to one project whose end the owner has not seen, in a file for each. They survive the end of the app, and
 /// a sign-out takes only those of the login that leaves. They can't be read while the device is locked, and no backup takes them along.
+/// On a device that keeps no data of the factory they are in `memory` instead and have no file.
 final class SavedCommands: Sendable {
   /// Only this connection can write through this store. Sign-out and a late answer cannot pass each other.
   private let closed = Mutex(false)
@@ -68,10 +88,12 @@ final class SavedCommands: Sendable {
   private let root: URL
   private let own: URL
   private let login: String
+  private let memory: NotesInMemory?
 
   /// A login is a long random text, so its digest tells nothing about it.
-  init(in root: URL, factory: URL, project: String, login: String) {
+  init(in root: URL, factory: URL, project: String, login: String, memory: NotesInMemory? = nil) {
     self.root = root
+    self.memory = memory
     own = root.appending(
       path: Self.mark("\(factory.absoluteString) \(project)"), directoryHint: .isDirectory)
     self.login = Self.mark(of: login, at: factory)
@@ -82,15 +104,10 @@ final class SavedCommands: Sendable {
 
   /// It throws when the files can't be read now, because then a command may wait unseen.
   func all() throws -> Found {
-    guard try own.isFolder() else { return Found() }
     var found = Found()
-    let files = try FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)
     var notes: [Note] = []
-    for file in files where try file.pathExtension == "json" && !file.isFolder() {
-      let data = try Data(contentsOf: file)
-      if let note = try? JSONDecoder().decode(Note.self, from: data), note.command != nil,
-        self.file(note.id) == file.lastPathComponent
-      {
+    for (name, data) in try stored() {
+      if let note = try? JSONDecoder().decode(Note.self, from: data), note.command != nil, self.file(note.id) == name {
         notes.append(note)
       } else {
         found.unreadable += 1
@@ -106,11 +123,29 @@ final class SavedCommands: Sendable {
     }
     return found
   }
+  /// The name and the bytes of each file of this project, or of each note in memory.
+  private func stored() throws -> [(name: String, data: Data)] {
+    if let memory { return memory.entries(in: own.lastPathComponent) }
+    guard try own.isFolder() else { return [] }
+    var files: [(name: String, data: Data)] = []
+    for file in try FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)
+    where try file.pathExtension == "json" && !file.isFolder() {
+      files.append((file.lastPathComponent, try Data(contentsOf: file)))
+    }
+    return files
+  }
 
   func details(of command: FactoryCommand) throws(SourceProblem) -> (input: String, refusal: String?) {
     let note: Note
     do {
-      let data = try Data(contentsOf: own.appending(path: file(command.id)))
+      let name = file(command.id)
+      let data: Data
+      if let memory {
+        guard let held = memory.data(name, in: own.lastPathComponent) else { throw SourceProblem.loginUnavailable }
+        data = held
+      } else {
+        data = try Data(contentsOf: own.appending(path: name))
+      }
       note = try JSONDecoder().decode(Note.self, from: data)
     } catch { throw .loginUnavailable }
     guard note.login == login, note.id == command.id, let action = note.command?.action,
@@ -128,6 +163,10 @@ final class SavedCommands: Sendable {
     try change { try write(note) }
   }
   private func write(_ note: Note) throws {
+    if let memory {
+      memory.set(try JSONEncoder().encode(note), file(note.id), in: own.lastPathComponent)
+      return
+    }
     let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700, .protectionKey: FileProtectionType.complete]
     try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true, attributes: attributes)
     var (values, root) = (URLResourceValues(), root)
@@ -145,7 +184,22 @@ final class SavedCommands: Sendable {
     defer { try? handle.close() }
     try handle.synchronize()
   }
-  func remove(_ command: FactoryCommand) throws { try change { try Self.remove(own.appending(path: file(command.id))) } }
+  func remove(_ command: FactoryCommand) throws {
+    try change {
+      if let memory { return memory.remove(file(command.id), in: own.lastPathComponent) }
+      try Self.remove(own.appending(path: file(command.id)))
+    }
+  }
+  /// What a device that keeps no data of the factory holds of a login, and of nobody else.
+  static func removeAll(of mark: String, in memory: NotesInMemory) {
+    memory.remove { (try? JSONDecoder().decode(Note.self, from: $0))?.login == mark }
+  }
+  /// The IDs of all notes in memory, and nothing else of them.
+  static func ids(in memory: NotesInMemory) -> [UUID] {
+    memory.all.compactMap { try? JSONDecoder().decode(Note.self, from: $0).id }
+  }
+  /// Files that an earlier version left on a device that keeps none now. The folder is the app's own.
+  static func removeFolder(_ root: URL) throws { try Self.remove(root) }
   /// What the login with this mark has sent, to every project. Nothing else in this folder is looked at.
   static func removeAll(of mark: String, in root: URL) throws {
     guard try root.isFolder() else { return }

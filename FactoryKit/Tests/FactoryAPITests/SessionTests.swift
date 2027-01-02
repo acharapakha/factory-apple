@@ -128,12 +128,14 @@ private final class Gate: Sendable {
   let settings: UserDefaults
   let folder: URL
   let suite = "session-\(UUID().uuidString)"
+  /// An iPhone, which keeps no data of the factory.
+  let isPhone: Bool
   private var running: [Task<Void, Never>] = []
   static func newFolder() -> URL {
     URL.temporaryDirectory.appending(path: "session-\(UUID().uuidString)", directoryHint: .isDirectory)
   }
-  init(_ logins: MemoryLogins = MemoryLogins(), folder: URL = newFolder()) throws {
-    (self.logins, self.folder) = (logins, folder)
+  init(_ logins: MemoryLogins = MemoryLogins(), folder: URL = newFolder(), isPhone: Bool = false) throws {
+    (self.logins, self.folder, self.isPhone) = (logins, folder, isPhone)
     settings = try #require(UserDefaults(suiteName: suite))
   }
   func clear() {
@@ -143,10 +145,21 @@ private final class Gate: Sendable {
   /// The app with two windows, once there is something to show.
   func start() async -> FactorySession {
     running.forEach { $0.cancel() }
-    let session = FactorySession(logins: logins, settings: settings, folder: folder, askEvery: .milliseconds(10))
+    let session = FactorySession(
+      logins: logins, settings: settings, folder: folder, askEvery: .milliseconds(10), keepsNothing: isPhone)
+    await resume(session)
+    return session
+  }
+  /// The app goes to the background: its windows stop asking.
+  func leave(_ session: FactorySession) async {
+    running.forEach { $0.cancel() }
+    for task in running { await task.value }
+    session.goToBackground()
+  }
+  /// The windows ask again.
+  func resume(_ session: FactorySession) async {
     running = [Task { await session.run() }, Task { await session.run() }]
     await until { if case .opening = session.state { false } else { true } }
-    return session
   }
   /// Signs out, and does `meanwhile` while the login is being removed.
   func signOut(_ session: FactorySession, meanwhile: () async throws -> Void) async rethrows -> Bool {
@@ -1614,3 +1627,101 @@ private final class EndingLogins: LoginStore {
   #expect(try await look(ended, .accessibility5, CGSize(width: 320, height: 200)).0 == true)
   #expect(try await look(ended, .large, size).0 == nil)
 }
+
+/// Why: all data of the factory lives on the owner's computer. The phone may show it and stores nothing of it, also not
+/// what an earlier version of the app has left there.
+@MainActor @Test func aPhoneStoresNothingOfTheFactory() async throws {
+  let gate = Gate()
+  gate.set { $0.projects = ["proj-1", "proj-2"] }
+  let server = try await gate.serve()
+  let device = try Device(isPhone: true)
+  defer { device.clear() }
+  let earlier = SavedCommands(in: device.folder, factory: server.address, project: "proj-1", login: "made-up-1")
+  try earlier.keep(FactoryCommand(start), input: "sha256:made-up")
+  device.settings.set("proj-1", forKey: "factoryProject")
+  func isClean() -> Bool {
+    !FileManager.default.fileExists(atPath: device.folder.path(percentEncoded: false))
+      && device.settings.string(forKey: "factoryProject") == nil
+  }
+
+  let session = await device.start()
+  #expect(isClean())
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  guard case .choosing(let projects) = session.state else {
+    Issue.record("\(session.state)")
+    return
+  }
+  await session.choose(projects[0])
+  let command = FactoryCommand(start)
+  _ = try? await source(session)?.send(command)
+  // The note is there for as long as the app runs, and in no file.
+  #expect(try await source(session)?.unsettled().map(\.id) == [command.id])
+  #expect(isClean())
+  // The next start asks for the project again.
+  let next = await device.start()
+  guard case .choosing = next.state else {
+    Issue.record("\(next.state)")
+    return
+  }
+}
+
+/// Why: what is on a screen must not stay in the memory of a phone that is put away. A command under way is still followed,
+/// by its ID and nothing else.
+@MainActor @Test func aPhoneDropsInTheBackgroundWhatItShowed() async throws {
+  let gate = Gate()
+  let server = try await gate.serve()
+  let device = try Device(isPhone: true)
+  defer { device.clear() }
+  let session = await device.start()
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  let command = FactoryCommand(start)
+  _ = try? await source(session)?.send(command)
+  gate.set { $0.disposition = "accepted" }
+  weak let shown = desk(session)
+  #expect(shown != nil)
+
+  await device.leave(session)
+  guard case .opening = session.state else {
+    Issue.record("\(session.state)")
+    return
+  }
+  #expect(session.projects == nil && session.ends.isEmpty && session.stuck == nil)
+  await until { shown == nil }
+  var asked: Int { server.questions.filter { $0.head.contains("/commands/\(command.id.wire)") }.count }
+  let before = asked
+
+  await device.resume(session)
+  let next = try #require(desk(session))
+  #expect(next.outstanding.isEmpty)
+  #expect(try await source(session)?.unsettled() == [])
+  await until { asked > before }
+  // Once it has ended, nothing of it is left to ask about.
+  gate.set { $0.disposition = "applied" }
+  var last = 0
+  await until {
+    defer { last = asked }
+    try? await Task.sleep(for: .milliseconds(100))
+    return last == asked
+  }
+}
+
+#if os(iOS)
+  /// Why: the system tells only the app that it has left. Without the screens passing that on, nothing would be dropped.
+  @MainActor @Test func theScreensOfAPhoneSayThatTheAppHasLeft() async throws {
+    let server = try await Gate().serve()
+    let device = try Device(isPhone: true)
+    defer { device.clear() }
+    let session = await device.start()
+    await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+    #expect(desk(session) != nil)
+    let window = windowWithoutScene(CGRect(x: 0, y: 0, width: 400, height: 800))
+    window.rootViewController = UIHostingController(rootView: FactoryGate(session) { _ in Color.clear })
+    window.isHidden = false
+    defer { window.isHidden = true }
+    // Not before the screens are up does anybody listen.
+    await until {
+      NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+      return desk(session) == nil
+    }
+  }
+#endif

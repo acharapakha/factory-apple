@@ -47,6 +47,10 @@ public struct FactoryGate<Screens: View>: View {
     .task(id: phase == .background) { if phase != .background { await session.run() } }
     #if os(iOS)
       .background(PrivacyCover(theme: theme))
+      // Of the app, not of one window: another one may still show the screens.
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+        session.goToBackground()
+      }
     #endif
   }
 
