@@ -23,8 +23,8 @@
         case .queue:
           (
             [
-              "7 need you", "Your decision", "Needs a look", "Pull request title, \"Ask for a second factor*",
-              "4 under way, 4 ended", "Choose an entry",
+              "6 need you", "Your decision", "Needs a look", "Pull request title, \"Ask for a second factor*",
+              "5 under way, 4 ended", "Choose an entry",
             ], []
           )
         case .board:

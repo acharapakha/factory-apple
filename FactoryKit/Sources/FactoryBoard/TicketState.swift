@@ -25,7 +25,7 @@ extension WorkItem {
     if let request = approvals.first { return request.critical.request }
     if isStopped { return .init("Stopped", .attention) }
     let attention = status.attention, wait = record.facts.waitsFor
-    if [.waiting, .stuck, .needsYou].contains(attention), wait?.kind == .known(.checks),
+    if [.waiting, .stuck].contains(attention), wait?.kind == .known(.checks),
       let reason = wait?.reason, reason.hasPrefix("ci_failed") || reason.hasPrefix("ci_return")
     {
       return .init("Check failed", .danger)
@@ -38,6 +38,8 @@ extension WorkItem {
       default: break
       }
     }
+    // Between two runs the factory goes on by itself, and no agent works.
+    if attention == .working, !isAtWork { return .init(Attention.waiting.word, .neutral) }
     let tone: FactoryTone =
       switch attention {
       case .working: .active
@@ -48,8 +50,16 @@ extension WorkItem {
     return .init(attention.word, tone)
   }
 
-  /// Whether an agent is at work in the present stage, so that its part of the bar moves.
-  private var isAtWork: Bool { status.attention == .working }
+  /// Whether the factory has a run of an agent that is at work. Only then the bar moves.
+  private var isAtWork: Bool {
+    let working: [ItemFacts.Phase] = [
+      .requested, .admitting, .provisioning, .attached, .idle, .inTurn, .recovering,
+    ]
+    return status.attention == .working
+      && record.facts.tasks?.contains { task in
+        ["running", "unknown"].contains(task.state) && working.contains { task.phase == .known($0) }
+      } == true
+  }
 
   /// The bar of its stages. Nothing in it moves for an old answer.
   public func bar(isFresh: Bool) -> [FactoryProgressBar.Part]? {
@@ -58,7 +68,8 @@ extension WorkItem {
       case .done: .done
       case .now: isAtWork && isFresh ? .active : .waiting
       case .needsYou, .stuck, .ended: .waiting
-      case .expected, .notReached: .ahead
+      case .expected: .ahead
+      case .notReached: .notReached
       case .unknown, .unconfirmed: .unknown
       }
     }

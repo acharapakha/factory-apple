@@ -220,11 +220,16 @@ struct ApprovalScreen: View {
           theme.textSecondary)
       }
       let lines = card.otherLines.filter { !checks.contains($0) }, shown = Set(lines)
-      LazyVStack(alignment: .leading, spacing: FactorySpacing.md) {
-        ForEach(Array((lines + steps.filter { !shown.contains($0) }).enumerated()), id: \.offset) { _, line in
-          Text(verbatim: isStep.contains(line) ? line.text.withShortCommits : line.text).factoryFont(.detail)
-            .foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-        }
+      let all = lines + steps.filter { !shown.contains($0) }
+      let rows = ForEach(Array(all.enumerated()), id: \.offset) { _, line in
+        Text(verbatim: isStep.contains(line) ? line.text.withShortCommits : line.text).factoryFont(.detail)
+          .foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+      }
+      // Few of them are all there at once, also those out of sight.
+      if all.count <= 30 {
+        VStack(alignment: .leading, spacing: FactorySpacing.md) { rows }
+      } else {
+        LazyVStack(alignment: .leading, spacing: FactorySpacing.md) { rows }
       }
     }
 

@@ -9,6 +9,8 @@ public struct FactoryProgressBar: View {
     /// The ticket stands here, and nothing moves.
     case waiting
     case ahead
+    /// The ticket ended before it.
+    case notReached
     case unknown
   }
   @Environment(\.factoryTheme) private var theme
@@ -33,6 +35,7 @@ public struct FactoryProgressBar: View {
     case .done: colors.done.color
     case .waiting: theme.mark(.attention)
     case .ahead: colors.track.color
+    case .notReached: Color.clear
     case .unknown: Stripes(slant: 0).fill(theme.textMuted).background(colors.track.color)
     case .active: MovingStripes(stripe: colors.stripe.color, soft: colors.stripeSoft.color)
     }

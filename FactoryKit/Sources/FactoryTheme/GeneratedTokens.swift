@@ -386,7 +386,7 @@ public enum GeneratedTokens {
             track: HexColor(hex: "#e4e5eb", r: 228, g: 229, b: 235, a: 255),
             done: HexColor(hex: "#7257e5", r: 114, g: 87, b: 229, a: 255),
             stripe: HexColor(hex: "#7351cc", r: 115, g: 81, b: 204, a: 255),
-            stripeSoft: HexColor(hex: "#7f6ac3", r: 127, g: 106, b: 195, a: 255)
+            stripeSoft: HexColor(hex: "#7a65c0", r: 122, g: 101, b: 192, a: 255)
         ),
         success: TonePalette(
             solid: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),

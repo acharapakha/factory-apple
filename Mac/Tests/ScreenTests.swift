@@ -830,22 +830,22 @@
         }
       }
       // Down to the end of the first column, which is longer than the window.
-      for key in order.prefix(7) { try await walk(to: key) }
+      for key in order.prefix(6) { try await walk(to: key) }
       #expect(desk.page == .board && desk.place == nil)
       let isPicture = size.width > 1_000
       if isPicture { try await Self.until { place.top > 0 } }
       // One step up needs no scrolling, so the place is not only what the card would ask for.
-      try await walk(to: order[5], isUp: true)
+      try await walk(to: order[4], isUp: true)
       let top = place.top
 
       try strike(13, 36, in: keys.window)
       try await Self.until { desk.place != nil }
       #expect(desk.page == .needsYou)
       try await keys.press("\u{1b}")
-      #expect(desk.page == .board && desk.place == nil && place.model.selection == order[5])
+      #expect(desk.page == .board && desk.place == nil && place.model.selection == order[4])
       if isPicture { try await Self.until { place.top == top } }
       // The keys work at once, from the same card on.
-      try await walk(to: order[6])
+      try await walk(to: order[5])
     }
 
     @Test func closingLeadsToThePageAnEntryWasOpenedFrom() async throws {
