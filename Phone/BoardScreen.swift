@@ -211,30 +211,28 @@ struct TicketDetailView: View {
     let startedItem = board.state.value?.openWork.first { $0.ticket == ticketKey }
     PhoneScroll {
       StaleBanner(state: queue.state, isAsking: queue.isAsking) { await queue.refresh() }
-      if queue.state.isFresh { StaleBanner(state: board.state, isAsking: board.isAsking) { await desk.refresh() } }
+      if queue.state.isFresh {
+        StaleBanner(state: board.state, isAsking: board.isAsking) { await desk.refresh() }
+        // The factory can answer at once with what the tracker said a while ago.
+        ForEach(model.projection.notices.filter { ["tracker-failure", "answer-old"].contains($0.id) }) {
+          FactoryBanner(tone: $0.tone, title: $0.title, message: $0.message)
+        }
+      }
 
       if let ticket {
-        if let card = model.projection.ticket(ticket.key) {
-          FactoryStateChip(card.stateWord, tone: card.tone)
-        } else if startedItem != nil || ticket.isStarted {
-          FactoryStateChip("Started", tone: .active)
-        }
-        OutsideTitleView(ticket.outsideTitle, .h2, isHeading: true)
-
+        let card = model.projection.ticket(ticket.key)
+        let isFresh = model.projection.isCurrent && queue.state.isFresh && board.state.isFresh
+        TicketHeader(
+          project: board.state.value?.project,
+          state: card?.queueState ?? (startedItem != nil || ticket.isStarted ? TicketState("Started", .active) : nil),
+          title: ticket.outsideTitle, isFresh: isFresh)
         FactoryCard {
-          FactoryKeyValueRow("Ticket", value: ticket.key.rawValue, monospacedValue: true)
           FactoryKeyValueRow("Priority", value: ticket.priority.word.replacingOccurrences(of: "_", with: " ").capitalized)
           FactoryKeyValueRow("Created", value: Clock.short(ticket.createdAt))
         }
-
         if let startedItem {
           NavigationLink(value: PhoneRoute.item(startedItem.id)) {
             Label("Open work item", systemImage: "doc.text")
-          }.buttonStyle(PhoneButtonStyle(.primary))
-        } else if desk.offers(.ticket(ticketKey)).contains(.start) {
-          SectionHeading(title: "Start work")
-          Button("Start \(ticketKey.rawValue)…") {
-            desk.confirm(.command(.start), about: .ticket(ticketKey))
           }.buttonStyle(PhoneButtonStyle(.primary))
         } else if !ticket.isStarted {
           startExplanation
@@ -276,7 +274,17 @@ struct TicketDetailView: View {
         FactoryEmptyState(title: "Ticket not listed", message: StartHold.notListed.text, tone: .neutral)
       }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+        CommandDock(controller: command)
+        if startedItem == nil, desk.offers(.ticket(ticketKey)).contains(.start) {
+          PhoneDock(note: nil, tone: .neutral) {
+            Button("Start…") { desk.confirm(.command(.start), about: .ticket(ticketKey)) }
+              .buttonStyle(PhoneButtonStyle(.primary)).accessibilityLabel("Start \(ticketKey.rawValue)…")
+          }
+        }
+      }
+    }
     .refreshable {
       async let q: Void = queue.refresh(); async let b: Void = board.refresh(); _ = await (q, b)
     }

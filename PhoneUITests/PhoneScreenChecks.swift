@@ -50,6 +50,15 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       ready: "library-map"),
     Screen(
       name: "empty-lane", arguments: ["-scenario", "empty", "-open", "board"], taps: [], ready: "No tickets here"),
+    Screen(
+      name: "ticket-at-work", arguments: ["-scenario", "everyday", "-open", "item:item-39"], taps: [], ready: "Stages"),
+    Screen(
+      name: "ticket-stopped", arguments: ["-scenario", "everyday", "-open", "item:item-35"], taps: [], ready: "Stages"),
+    Screen(
+      name: "ticket-asks", arguments: ["-scenario", "everyday", "-open", "item:item-41"], taps: [], ready: "Stages"),
+    Screen(
+      name: "ticket-ready", arguments: ["-scenario", "nothingOpen", "-open", "ticket:LIB-51"], taps: [],
+      ready: "Dependencies"),
   ]
   private static let secondFactor = "Pull request title, \"Ask for a second factor*"
   private static let screens = [
@@ -60,8 +69,8 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       name: "board", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map",
       texts: ["Tickets", "library-map"], controls: ["Needs you", "Choose lane, In progress, *"]),
     Screen(
-      name: "item", arguments: ["-scenario", "everyday", "-open", "item:item-38"], taps: [], ready: "What you can do",
-      texts: ["Needs you", "Ticket title, \"Keep the filter*", "What you can do", "History"], controls: ["End item…"]),
+      name: "item", arguments: ["-scenario", "everyday", "-open", "item:item-38"], taps: [], ready: "Stages",
+      texts: ["Check failed", "Ticket title, \"Keep the filter*", "Stages", "Checks", "History"], controls: ["Cancel run…"]),
     // The top of the same page: only what is in sight is judged by its colors.
     Screen(
       name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [], ready: "Critical change",

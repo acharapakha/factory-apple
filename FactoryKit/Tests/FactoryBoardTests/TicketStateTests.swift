@@ -41,6 +41,7 @@ struct TicketStateTests {
     }
     #expect(try waiting(.checks) == .init("Waiting for checks", .neutral))
     #expect(try waiting(.checks, "ci_failed:unit") == .init("Check failed", .danger))
+    #expect(try waiting(.mainRepair) == .init("Check failed", .danger))
     #expect(try waiting(.runSlot) == .init("Waiting for a slot", .neutral))
   }
 

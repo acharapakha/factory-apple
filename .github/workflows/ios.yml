@@ -60,7 +60,7 @@ jobs:
     name: ui-tests (${{ matrix.screens }})
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 29
+    timeout-minutes: 34
     strategy:
       fail-fast: false
       matrix:
@@ -127,7 +127,7 @@ jobs:
           TEST_RUNNER_CHECK_PICTURES: ${{ github.workspace }}/pictures
           XCODE_NOTES: >-
             ^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} xcodebuild\[[0-9]+:[0-9]+\] \[MT\] (IDELaunchParametersSnapshot: (no debugger version|debugger version lookup failed for path '<nil>': noURL)|IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion [0-9A-Z]+>, error = invalidDigitCount\([0-9]+\)\.)$
-        timeout-minutes: 15
+        timeout-minutes: 20
       # A check that was skipped or is gone would pass without a word. This reads what xcodebuild wrote: asking the machine
       # for the result bundle once took longer than two minutes, also after the phone was shut down.
       - if: matrix.checks

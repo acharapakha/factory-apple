@@ -29,6 +29,7 @@ public struct ItemFacts: Hashable, Sendable {
     case checks, resume
     case runSlot = "run_slot"
     case codeHost = "code_host"
+    case mainRepair = "main_repair"
   }
   public struct Wait: Hashable, Sendable {
     public var kind: Open<WaitKind>

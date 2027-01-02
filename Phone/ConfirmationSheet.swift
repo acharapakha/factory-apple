@@ -28,8 +28,8 @@ struct ConfirmationSheet: View {
     case .command(.reject): ("Reject and end item", .danger)
     case .command(.withdraw): ("Take back approval", .danger)
     case .command(.start): ("Start ticket", .primary)
-    case .command(.cancel): ("End item", .danger)
-    case .command(.resume): ("Let stopped run go on", .primary)
+    case .command(.cancel): ("Cancel run", .danger)
+    case .command(.resume): ("Resume", .primary)
     case .giveUp: ("Stop asking", .danger)
     }
   }
