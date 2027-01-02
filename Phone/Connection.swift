@@ -7,7 +7,7 @@ import SwiftUI
 struct ConnectionButton: View {
   @Environment(\.factoryTheme) private var theme
   let desk: FactoryDesk
-  @State private var isShown = false
+  @Environment(PhoneNavigation.self) private var navigation: PhoneNavigation?
 
   /// Loading says nothing yet.
   static func word(_ state: ScreenState<Board>) -> String? {
@@ -24,7 +24,7 @@ struct ConnectionButton: View {
   var body: some View {
     let state = desk.board.state, word = Self.word(state) ?? "Connecting"
     Button {
-      isShown = true
+      navigation?.showsConnection = true
     } label: {
       HStack(spacing: FactorySpacing.sm) {
         Circle().fill(theme.mark(state.isFresh ? .success : .attention)).frame(width: 7, height: 7)
@@ -32,14 +32,15 @@ struct ConnectionButton: View {
       }
     }
     .accessibilityLabel("Connection, \(word)")
-    .sheet(isPresented: $isShown) { ConnectionSheet(desk: desk).presentationBackground(theme.background) }
   }
 }
 
-private struct ConnectionSheet: View {
+struct ConnectionSheet: View {
   @Environment(\.factoryTheme) private var theme
   @Environment(\.dismiss) private var dismiss
   let desk: FactoryDesk
+  /// Only what was asked for here. The app also asks by itself every few seconds.
+  @State private var isRefreshing = false
 
   var body: some View {
     let state = desk.board.state
@@ -50,14 +51,16 @@ private struct ConnectionSheet: View {
           .factoryFont(.body).foregroundStyle(theme.text)
         Text("This phone keeps no work of the factory. What is shown is cleared when the app goes to the background.")
           .factoryFont(.body).foregroundStyle(theme.text)
-        Button(desk.board.isAsking ? "Checking…" : state.isFresh ? "Refresh work" : "Try again") {
-          Task { await desk.refresh() }
-        }.buttonStyle(PhoneButtonStyle(.primary)).disabled(desk.board.isAsking)
+        Button(isRefreshing ? "Checking…" : state.isFresh ? "Refresh work" : "Try again") {
+          Task {
+            isRefreshing = true; await desk.refresh(); isRefreshing = false
+          }
+        }.buttonStyle(PhoneButtonStyle(.primary)).disabled(isRefreshing)
         SignOutButton().buttonStyle(PhoneButtonStyle(.secondary))
       }
       .navigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
-    }.presentationDetents([.medium, .large])
+    }
   }
 
   private func title(_ state: ScreenState<Board>) -> String {
