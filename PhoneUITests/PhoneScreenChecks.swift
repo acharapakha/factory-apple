@@ -9,6 +9,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor func testItem() throws { try check("item") }
   @MainActor func testRequest() throws { try check("request") }
   @MainActor func testDecision() throws { try check("decision") }
+  @MainActor func testConnection() throws { try check("connection") }
   @MainActor func testSignIn() throws { try check("sign-in") }
   @MainActor func testProjects() throws { try check("projects") }
   @MainActor func testStart() throws { try check("start") }
@@ -38,8 +39,6 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(name: "inbox-unknown", arguments: ["-scenario", "inboxUnknown"], taps: [], ready: "Needs you, Unknown"),
     Screen(name: "loading", arguments: ["-scenario", "slow"], taps: [], ready: "Asking the factory…"),
     Screen(name: "no-answer", arguments: ["-scenario", "offline"], taps: [], ready: "No answer from the factory"),
-    Screen(
-      name: "connection", arguments: ["-scenario", "everyday"], taps: ["Connection, *"], ready: "Live"),
     Screen(name: "old-answer", arguments: ["-scenario", "goesOffline"], taps: [], ready: "No new answer"),
     Screen(name: "tickets", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map"),
     Screen(
@@ -85,7 +84,10 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         "Critical approval", secondFactor, "Know this before you decide", "What you approve", "Checks", "The change",
         "Your decision",
       ],
-      controls: ["View ticket", "Read the change", "Approve…", "Reject…", "Leave for now"]),
+      controls: ["View ticket", "Read the change", "Approve & push…", "Reject…", "Leave for now"]),
+    Screen(
+      name: "connection", arguments: ["-scenario", "everyday"], taps: ["Connection, *"], ready: "Live",
+      texts: ["Connection", "Live"], controls: ["Close", "Refresh work"]),
     Screen(
       name: "sign-in", arguments: [], taps: [], ready: "Sign in",
       texts: ["Sign in", "Make a login for this device*"], controls: ["Address", "Login", "Sign in"]),
@@ -101,15 +103,16 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       texts: ["Start ticket", "Ticket title, \"Warn when*", "Ticket description", "The factory accepts this ticket*"],
       controls: ["Go back", "Start ticket"]),
     Screen(
-      name: "approval", arguments: ["-scenario", "code", "-open", "approval:approval-41"], taps: ["Go to decision", "Approve…"],
+      name: "approval", arguments: ["-scenario", "code", "-open", "approval:approval-41"],
+      taps: ["Go to decision", "Approve & push…"],
       ready: "confirmation-line",
       texts: ["Confirm approval", secondFactor, "Know this before you decide", "confirmation-line", "Request digest"],
       controls: ["Go back", "Read on"]),
     // The same confirmation, read to its end. Only then it asks for the code.
     Screen(
       name: "code", arguments: ["-scenario", "code", "-open", "approval:approval-41"],
-      taps: ["Go to decision", "Approve…", "Read on", "Go to the code"], ready: "Request digest",
-      texts: ["Confirm approval", "Request digest"], controls: ["Go back", "One-time authenticator code", "Confirm approval"]),
+      taps: ["Go to decision", "Approve & push…", "Read on", "Go to the code"], ready: "Request digest",
+      texts: ["Confirm approval", "Request digest"], controls: ["Go back", "One-time authenticator code", "Approve & push"]),
   ]
 
   @MainActor private func check(_ screenName: String) throws {
@@ -233,7 +236,7 @@ extension XCTestCase {
 
   /// The box to fill in stands whole between the bars. Why: it came up under the lower one, and nothing led to it.
   @MainActor func checkCodeIsInSight(_ app: XCUIApplication, _ look: String) {
-    let code = app.secureTextFields.firstMatch, confirm = app.buttons["Confirm approval"],
+    let code = app.secureTextFields.firstMatch, confirm = app.buttons["Approve & push"],
       top = app.navigationBars["Confirm approval"]
     let padding: CGFloat = 12
     // Until the box is whole in sight, the button that leads to it stands there instead.

@@ -73,6 +73,14 @@ struct ApprovalPresentation: Equatable {
   }
 }
 
+extension ApprovalCard {
+  /// Names what goes out with the approval, as on the web board.
+  var approveLabel: String {
+    func has(_ actions: String...) -> Bool { steps.contains { actions.map(Step.words).contains($0.action) } }
+    return has("git_push", "vcs.push") ? "Approve & push" : has("merge", "vcs.pull_request.merge") ? "Approve merge" : "Approve"
+  }
+}
+
 struct ApprovalScreen: View {
   @Environment(\.factoryTheme) private var theme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -325,7 +333,7 @@ struct ApprovalScreen: View {
         tone: card.critical.isCriticalOrUnknown ? .danger : .attention, title: "Before you decide", message: beforeDeciding(card))
     }
     if offers.contains(.approve) {
-      Button("Approve…") { desk.confirm(.command(.approve), about: subject) }.buttonStyle(PhoneButtonStyle(.primary))
+      Button("\(card.approveLabel)…") { desk.confirm(.command(.approve), about: subject) }.buttonStyle(PhoneButtonStyle(.primary))
     } else if approval.standing == .open {
       if approval.command.state != .ready {
         Text("First read the result below and tap OK. Then you can decide again.")

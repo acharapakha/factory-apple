@@ -35,10 +35,10 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testCodeConfirmsTheDisplayedMergeAndBothMenusLeadBackToIt() {
     let app = launch("-textSize", "ax5")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Approve…"])
+    tap(app.buttons["Approve & push…"])
     let code = app.secureTextFields.firstMatch
     XCTAssertTrue(app.buttons["Read on"].waitForExistence(timeout: 10))
-    XCTAssertFalse(code.exists || app.buttons["Confirm approval"].exists)
+    XCTAssertFalse(code.exists || app.buttons["Approve & push"].exists)
     readOn(app)
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     XCTAssertEqual(code.label, "One-time authenticator code")
@@ -54,7 +54,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     checkCodeIsInSight(app, "largest text with the keyboard")
     code.typeText("6529317")
     // Why: the keyboard covered the button, and a seventh digit went out with the code.
-    let confirm = app.buttons["Confirm approval"]
+    let confirm = app.buttons["Approve & push"]
     waitForValue(of: code, "six digits") { $0.count == 6 }
     // The page goes up a moment after the keyboard, and on a slow machine that is late.
     XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10))
@@ -102,7 +102,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     // Larger than usual: the request has room on this screen, and the field below it has none.
     let app = launch("-scenario", "code", "-open", "approval:approval-42", "-textSize", "xxxl")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Approve…"])
+    tap(app.buttons["Approve & push…"])
     let code = app.secureTextFields.firstMatch
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     // The page would move now, if it did. Only the title on the sheet can be hit: that of the page lies under it.
@@ -147,8 +147,8 @@ nonisolated final class PhoneUITests: XCTestCase {
     waitForValue(of: search, "totp") { $0 == "totp" }
     tap(app.buttons["Close"])
     tap(app.buttons["Back to request"])
-    tap(app.buttons["Approve…"])
-    let confirm = app.buttons["Confirm approval"]
+    tap(app.buttons["Approve & push…"])
+    let confirm = app.buttons["Approve & push"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 10))
     XCTAssertFalse(confirm.isEnabled)
     let code = app.secureTextFields.firstMatch

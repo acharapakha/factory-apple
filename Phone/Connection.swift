@@ -15,7 +15,9 @@ struct ConnectionButton: View {
     case .loading: nil
     case .fresh: "Live"
     case .stale(_, let readAt, _): "As of \(Clock.short(readAt))"
-    case .failed: "Offline"
+    case .failed(.offline), .failed(.noAnswer): "Offline"
+    case .failed(.gone): "Project unavailable"
+    case .failed: "Unavailable"
     }
   }
 
@@ -63,7 +65,9 @@ private struct ConnectionSheet: View {
     case .loading: "Connecting"
     case .fresh: "Live"
     case .stale: "No new answer"
-    case .failed: "No answer from the factory"
+    case .failed(.offline), .failed(.noAnswer): "No answer from the factory"
+    case .failed(.gone): "Project unavailable"
+    case .failed: "Work can't be shown"
     }
   }
   private func message(_ state: ScreenState<Board>) -> String {
@@ -71,7 +75,8 @@ private struct ConnectionSheet: View {
     case .loading: "Asking the factory…"
     case .fresh(_, let at): "Last answer at \(Clock.short(at))."
     case .stale(_, let at, let problem):
-      ["Last answer at \(Clock.short(at)). Nothing can be sent.", problem?.text].compactMap(\.self).joined(separator: " ")
+      ["Last answer at \(Clock.short(at)). The work may be different now.", problem?.text].compactMap(\.self).joined(
+        separator: " ")
     case .failed(let problem): problem.text
     }
   }
