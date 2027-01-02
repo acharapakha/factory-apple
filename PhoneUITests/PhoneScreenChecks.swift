@@ -17,9 +17,11 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
 
   /// Why: what a list says when there is nothing, no answer or only an old one is as much of it as the everyday look, and
   /// each needs its words. It isn't audited, for it is made of the pieces that the checks above audit.
-  @MainActor func testSituations() throws {
+  @MainActor func testSituationsLight() { openSituations("light") }
+  @MainActor func testSituationsDark() { openSituations("dark") }
+  @MainActor private func openSituations(_ look: String) {
     continueAfterFailure = true
-    for look in ["light", "dark"] { for screen in Self.situations { _ = open(screen, look: look, isLargest: false) } }
+    for screen in Self.situations { _ = open(screen, look: look, isLargest: false) }
   }
 
   private struct Screen {
@@ -137,7 +139,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       }
       if screenName == "board" {
         // The list makes a card only when it comes into sight, and in the largest text the first is far down.
-        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-34,'")).firstMatch
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-33,'")).firstMatch
         for _ in 0..<10 where !card.exists { app.swipeUp() }
         XCTAssertTrue(card.exists, "No card, \(name)")
       }
@@ -169,7 +171,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor private func open(_ screen: Screen, look: String, isLargest: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments =
-      screen.arguments + ["-look", look]
+      screen.arguments + ["-look", look, "-still", "YES"]
       + (isLargest ? ["-textSize", "ax5"] : [])
     // Before the launch: when that fails, the app must not stay behind.
     addTeardownBlock { @MainActor in app.terminate() }

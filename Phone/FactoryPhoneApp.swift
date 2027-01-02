@@ -91,6 +91,7 @@ enum PhoneLaunchOptions {
       case "accessibility5", "ax5": .accessibility5
       case "accessibility3", "ax3": .accessibility3
       case "xxlarge", "xxl": .xxLarge
+      case "xxxlarge", "xxxl": .xxxLarge
       case "large", "default": .large
       default: nil
       }
