@@ -57,7 +57,7 @@ struct ItemDetailScreen: View {
     let isEnded = [.delivered, .failed, .cancelled].contains(status.attention)
     TicketHeader(
       project: board.state.value?.project, state: item.state, title: item.outsideTitle, bar: item.bar(isFresh: isFresh),
-      barText: path?.line(isFresh: isFresh) ?? "", isFresh: isFresh)
+      isFresh: isFresh)
 
     FactoryCard {
       VStack(alignment: .leading, spacing: FactorySpacing.xs) {

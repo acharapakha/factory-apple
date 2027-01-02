@@ -11,7 +11,6 @@ struct TicketHeader: View {
   let title: OutsideTitle?
   var otherwise = "No title"
   var bar: [FactoryProgressBar.Part]?
-  var barText = ""
   let isFresh: Bool
 
   var body: some View {
@@ -21,7 +20,8 @@ struct TicketHeader: View {
       chip
     }
     OutsideTitleView(title, .h2, isHeading: true, otherwise: otherwise)
-    if let bar { FactoryProgressBar(bar, label: barText) }
+    // The list of the stages says the same in words.
+    if let bar { FactoryProgressBar(bar, label: "").accessibilityHidden(true) }
   }
 
   @ViewBuilder private var name: some View {
@@ -60,7 +60,7 @@ struct StageList: View {
           .foregroundStyle(isHere && isFresh ? theme.link : theme.text)
           .padding(.horizontal, 14).padding(.vertical, 10)
           .accessibilityElement(children: .ignore).accessibilityLabel(part.name)
-          .accessibilityValue(part.state.word(isFresh: isFresh))
+          .accessibilityValue(part.state.word(isFresh: isFresh)).accessibilityAddTraits(.isStaticText)
       }
     }.modifier(Panel(isFresh: isFresh))
   }
