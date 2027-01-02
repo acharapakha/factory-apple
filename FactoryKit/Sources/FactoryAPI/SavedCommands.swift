@@ -17,7 +17,6 @@ final class NotesInMemory: Sendable {
       for folder in folders.keys { folders[folder] = folders[folder]?.filter { !isGone($0.value) } }
     }
   }
-  var all: [Data] { held.withLock { $0.values.flatMap(\.values) } }
   func clear() { held.withLock { $0 = [:] } }
 }
 
@@ -193,10 +192,6 @@ final class SavedCommands: Sendable {
   /// What a device that keeps no data of the factory holds of a login, and of nobody else.
   static func removeAll(of mark: String, in memory: NotesInMemory) {
     memory.remove { (try? JSONDecoder().decode(Note.self, from: $0))?.login == mark }
-  }
-  /// The IDs of all notes in memory, and nothing else of them.
-  static func ids(in memory: NotesInMemory) -> [UUID] {
-    memory.all.compactMap { try? JSONDecoder().decode(Note.self, from: $0).id }
   }
   /// Files that an earlier version left on a device that keeps none now. The folder is the app's own.
   static func removeFolder(_ root: URL) throws { try Self.remove(root) }

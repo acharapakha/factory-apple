@@ -60,25 +60,6 @@ extension HTTPSource {
     return FactoryOffer(projects: projects, operations: Set(known.operations.map(\.word)))
   }
 
-  /// For a command of which only the ID is known, as after the phone has dropped all it held: whether one of these
-  /// projects has it under way. One that none of them has a receipt for is not.
-  static func isStillAccepted(
-    _ id: FactoryCommand.ID, in projects: [FactoryProject], _ transport: Transport
-  ) async throws(SourceProblem) -> Bool {
-    for project in projects.map(\.id) {
-      let receipt: Wire.CommandReceipt
-      do throws(SourceProblem) {
-        receipt = try await transport.ask(Wire.getCommand(projectId: project, commandId: id.wire))
-      } catch {
-        if error == .gone { continue }
-        throw error
-      }
-      guard receipt.projectId == project, receipt.commandId == id.wire else { throw .noAnswer }
-      return receipt.disposition == .known(.accepted)
-    }
-    return false
-  }
-
   public nonisolated func takes(_ kind: FactoryCommand.Kind) -> Bool {
     saved != nil && (kind.operations + ["GetCommand"]).allSatisfy(operations.contains)
   }

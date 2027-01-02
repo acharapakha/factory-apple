@@ -93,10 +93,6 @@ public final class FactorySession {
   /// On the iPhone: the notes stay in memory, and the project is not saved.
   @ObservationIgnored private let memory: NotesInMemory?
   @ObservationIgnored private var chosenProject: String?
-  /// What the phone has left of what it dropped: the IDs of commands that may still be under way.
-  @ObservationIgnored private var carried: Set<FactoryCommand.ID> = []
-  /// The projects of this connection. A carried ID doesn't say which one it belongs to.
-  @ObservationIgnored private var offered: [FactoryProject] = []
   /// Files of an earlier version are removed once at the start.
   @ObservationIgnored private var hasRemovedEarlier = false
   @ObservationIgnored private let patience: Duration
@@ -295,7 +291,7 @@ public final class FactorySession {
   }
 
   /// The app has gone to the background. An iPhone drops all that it has shown, and the next `run` asks for it again.
-  /// Only the IDs of noted commands stay. A request that is on its way still gets there.
+  /// The chosen project stays, so that the owner is not asked at each return. A request that is on its way still gets there.
   package func goToBackground() {
     guard let memory else { return }
     switch state {
@@ -303,9 +299,7 @@ public final class FactorySession {
     default: leave(.opening, cutsOff: false)
     }
     // Only now: nothing can write a note any more.
-    carried.formUnion(SavedCommands.ids(in: memory))
     memory.clear()
-    chosenProject = nil
   }
 
   /// Removes the login and then its notes from this device. The login itself is ended in the terminal. False when not
@@ -390,7 +384,7 @@ public final class FactorySession {
     }
     address = ""
     for key in [Self.projectKey, Self.whoseKey, Self.expectedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
-    (chosenProject, carried) = (nil, [])
+    chosenProject = nil
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
@@ -433,7 +427,6 @@ public final class FactorySession {
     source?.saved?.close()
     if cutsOff { connection?.transport.end() } else { connection?.transport.finish() }
     (connection, source, desk, projects, ends, stuck, stuckEnd) = (nil, nil, nil, nil, [], nil, nil)
-    offered = []
     state = next
   }
 
@@ -481,7 +474,6 @@ public final class FactorySession {
   }
 
   private func enter(_ offer: FactoryOffer, _ new: (transport: Transport, login: LiveLogin)) async {
-    offered = offer.projects
     let source = HTTPProjects(new.transport, offer, askEvery: every)
     projects = ProjectsController(source)
     // Without a project to open, the page is still there to add one.
@@ -546,7 +538,6 @@ public final class FactorySession {
   }
   /// What is noted when the desk doesn't know of it. It is shown whatever the factory says about it, also nothing.
   private func follow() async {
-    await followCarried()
     guard let source, let desk else { return }
     func isShown(_ command: FactoryCommand) -> Bool {
       desk.holds(command.id) || ends.contains { $0.command.id == command.id }
@@ -563,14 +554,6 @@ public final class FactorySession {
       case .accepted: desk.takeUp(command)
       case let end?: ends.append(End(command: command, answer: end))
       }
-    }
-  }
-
-  /// A carried ID goes once the factory no longer has its command under way. While it can't be asked, it stays.
-  private func followCarried() async {
-    guard let transport = connection?.transport else { return }
-    for id in carried {
-      if (try? await HTTPSource.isStillAccepted(id, in: offered, transport)) == false { carried.remove(id) }
     }
   }
 

@@ -1665,18 +1665,22 @@ private final class EndingLogins: LoginStore {
   }
 }
 
-/// Why: what is on a screen must not stay in the memory of a phone that is put away. A command under way is still followed,
-/// by its ID and nothing else.
+/// Why: what is on a screen must not stay in the memory of a phone that is put away. The chosen project stays, so that the
+/// owner is not asked again at each return.
 @MainActor @Test func aPhoneDropsInTheBackgroundWhatItShowed() async throws {
   let gate = Gate()
+  gate.set { $0.projects = ["proj-1", "proj-2"] }
   let server = try await gate.serve()
   let device = try Device(isPhone: true)
   defer { device.clear() }
   let session = await device.start()
   await session.signIn(address: server.address.absoluteString, login: "made-up-1")
-  let command = FactoryCommand(start)
-  _ = try? await source(session)?.send(command)
-  gate.set { $0.disposition = "accepted" }
+  guard case .choosing(let projects) = session.state else {
+    Issue.record("\(session.state)")
+    return
+  }
+  await session.choose(projects[1])
+  _ = try? await source(session)?.send(FactoryCommand(start))
   weak let shown = desk(session)
   #expect(shown != nil)
 
@@ -1687,22 +1691,12 @@ private final class EndingLogins: LoginStore {
   }
   #expect(session.projects == nil && session.ends.isEmpty && session.stuck == nil)
   await until { shown == nil }
-  var asked: Int { server.questions.filter { $0.head.contains("/commands/\(command.id.wire)") }.count }
-  let before = asked
 
   await device.resume(session)
+  #expect(session.openProject == "proj-2")
   let next = try #require(desk(session))
   #expect(next.outstanding.isEmpty)
   #expect(try await source(session)?.unsettled() == [])
-  await until { asked > before }
-  // Once it has ended, nothing of it is left to ask about.
-  gate.set { $0.disposition = "applied" }
-  var last = 0
-  await until {
-    defer { last = asked }
-    try? await Task.sleep(for: .milliseconds(100))
-    return last == asked
-  }
 }
 
 #if os(iOS)
