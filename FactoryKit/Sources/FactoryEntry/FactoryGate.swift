@@ -317,7 +317,8 @@ extension View {
     #if os(iOS)
       accessibilityLabel(name).focused(writing, equals: name)
         .overlay(alignment: .leading) { if isEmpty { FieldName(name: name) } }
-        .frame(minHeight: FactoryMetrics.controlMin).contentShape(.rect).onTapGesture { writing.wrappedValue = name }
+        .padding(.horizontal, FactorySpacing.md).frame(minHeight: FactoryMetrics.controlMin).contentShape(.rect)
+        .onTapGesture { writing.wrappedValue = name }.overlay { FieldEdge() }.listRowSeparator(.hidden)
     #else
       self
     #endif
@@ -325,6 +326,13 @@ extension View {
 }
 
 #if os(iOS)
+  private struct FieldEdge: View {
+    @Environment(\.factoryTheme) private var theme
+    var body: some View {
+      RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous)
+        .strokeBorder(theme.borderControl, lineWidth: FactoryMetrics.borderWidth).allowsHitTesting(false)
+    }
+  }
   private struct FieldName: View {
     @Environment(\.factoryTheme) private var theme
     let name: String

@@ -53,13 +53,6 @@ private struct BoardView: View {
   var body: some View {
     let (board, queue, scale) = (desk.board.state, desk.queue.state, textSize.factoryScaleFactor)
     VStack(spacing: 0) {
-      // The list says it itself.
-      if picture != nil, let hold = model.projection.startHold {
-        Words("No ready ticket can be started now. \(hold)", .detail)
-          .padding(.horizontal, FactorySpacing.lg).padding(.vertical, FactorySpacing.sm)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(theme.surface)
-      }
       if let picture {
         PictureView(desk: desk, picture: picture)
       } else {

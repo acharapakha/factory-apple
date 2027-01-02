@@ -41,7 +41,11 @@ struct NeedsYouScreen: View {
       case .loading: LoadingRows()
       case .failed(let problem):
         FactoryEmptyState(
-          title: "No answer from the factory", message: "\(problem.text) We do not know whether anything needs you.",
+          title: "No answer from the factory",
+          message: [
+            problem.text, board.silentSince.map { "No answer since \(Clock.short($0))." },
+            "We do not know whether anything needs you.",
+          ].compactMap(\.self).joined(separator: " "),
           tone: .danger
         ) {
           Button("Try again") { Task { await desk.refresh() } }.buttonStyle(PhoneButtonStyle(.primary))

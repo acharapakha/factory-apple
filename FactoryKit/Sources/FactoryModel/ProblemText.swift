@@ -72,24 +72,6 @@ extension StartHold {
     case .started: "Somebody is at work on this ticket already."
     case .waitsFor(let keys):
       keys.isEmpty ? "This ticket is not ready." : "This ticket waits for \(keys.map(\.rawValue).joined(separator: ", "))."
-    case .openWork(let items):
-      if items.count == 1, let item = items.first {
-        "\(item.ticket) \(item.standing) The next ticket can be started when it has ended."
-      } else {
-        "\(items.first.map { "\($0.ticket)" } ?? "A ticket") and \(items.count - 1) more are not closed yet. The next ticket can be started when they have ended."
-      }
-    }
-  }
-}
-extension WorkItem {
-  /// The board's words for the item that holds up the others.
-  fileprivate var standing: String {
-    if record.facts.state == .known(.stopping) { return "is being cancelled." }
-    return switch status.attention {
-    case .needsYou: "needs you first."
-    case .working, .waiting: "is at work."
-    case .stuck: "is stuck."
-    case .unknown, .delivered, .failed, .cancelled: "is not closed yet."
     }
   }
 }

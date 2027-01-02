@@ -9,7 +9,7 @@ struct TicketHeader: View {
   let project: String?
   let state: TicketState?
   let title: OutsideTitle?
-  var otherwise = "No title"
+  var otherwise = "Untitled ticket"
   var bar: [FactoryProgressBar.Part]?
   let isFresh: Bool
 

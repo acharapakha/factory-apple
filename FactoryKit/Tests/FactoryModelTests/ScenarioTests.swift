@@ -146,8 +146,9 @@
     #expect(await until { beaten.critical.standing == .closedElsewhere(.approved) })
   }
 
-  /// Why: the factory has one item of a project open at a time, and refuses a start until that has ended.
-  @MainActor @Test func anOpenItemHoldsUpTheNextStart() async throws {
+  /// Why: the app called every start impossible while one item was open, and the factory can take several at a time.
+  /// Whether it has room only the factory knows, and it refuses without doing anything.
+  @MainActor @Test func onlyTheFactorySaysThatItHasNoRoomForAnotherTicket() async throws {
     let source = StandInSource(.nothingOpen, pace: quick)
     let (board, queue) = (ScreenController<Board>.board(source), ScreenController<TicketQueue>.queue(source))
     let commands = CommandController(source)
@@ -169,14 +170,13 @@
     #expect(await start("LIB-51"))
     await commands.dismiss()
     await board.refresh()
-    let hold = commands.startHold(of: "LIB-52", board, queue)
-    guard case .openWork(let items) = hold else {
-      Issue.record("\(String(describing: hold))")
+    #expect(commands.startHold(of: "LIB-52", board, queue) == nil)
+    #expect(await start("LIB-52"))
+    guard case .refused(_, let refusal) = commands.state else {
+      Issue.record("\(commands.state)")
       return
     }
-    #expect(items.map(\.ticket) == ["LIB-51"] && hold?.text.contains("LIB-51") == true)
-    #expect(await !start("LIB-52"))
-    #expect(commands.state == .ready)
+    #expect(refusal.text.contains("Nothing was done. Another ticket of this project is still at work."))
     // Why: delivered work is open until it is closed, although nobody is at work on it.
     #expect(try await StandInSource(.everyday, pace: quick).board().openWork.contains { $0.ticket == "LIB-31" })
   }
@@ -333,7 +333,7 @@
     let ticket = try #require(try await source.queue(.whenOld).answer?.tickets.first { $0.key == "LIB-51" })
     let commands = CommandController(source, about: .ticket("LIB-51"))
     await commands.send(.start("LIB-51", seen: ticket, revision: revision(of: "LIB-51", source)))
-    #expect(try await startable() == [])
+    #expect(try await startable() == ["LIB-52", "LIB-44"])
     #expect(try await !source.board().canStart(ticket))
   }
 
@@ -400,7 +400,7 @@
     #expect(await until { if case .stale(_, _, .offline) = screen.state { true } else { false } })
     let never = ScreenController<Board>.board(StandInSource(.offline, pace: quick))
     await never.refresh()
-    #expect(never.state == .failed(.offline))
+    #expect(never.state == .failed(.offline) && never.silentSince != nil && never.lastAnswered == nil)
   }
 
   /// Why: nobody may approve what can't be read, but may always say no.

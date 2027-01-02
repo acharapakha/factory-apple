@@ -124,7 +124,7 @@ struct QueueRow: View {
   private var lines: Int? { textSize.isAccessibilitySize ? nil : 2 }
   let tone: FactoryTone
   let title: OutsideTitle?
-  var otherwise = "No title"
+  var otherwise = "Untitled ticket"
   let state: String
   let detail: String?
 

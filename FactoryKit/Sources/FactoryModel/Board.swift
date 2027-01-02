@@ -34,7 +34,7 @@ public struct Board: Hashable, Sendable {
   }
   public func item(_ id: ItemID?) -> WorkItem? { items.first { $0.id == id } }
 
-  /// The items after whose end the factory lets another ticket start. It has at most one of a project open at a time.
+  /// The items that are not closed yet.
   public var openWork: [WorkItem] {
     items.filter { item in
       switch item.record.facts.state {
@@ -44,13 +44,14 @@ public struct Board: Hashable, Sendable {
     }
   }
   /// Why work on this ticket can't begin, or nil. It takes both answers as they are: whether a start is offered now is
-  /// what `CommandController.startHold` says.
+  /// what `CommandController.startHold` says. How many tickets the factory takes at a time, and whether one of those
+  /// places is free, this app doesn't know. The factory says it when a start is sent.
   public func hold(on ticket: TicketQueue.Ticket) -> StartHold? {
     let before = ticket.dependsOn.filter(\.holdsUp).map(\.key)
-    let open = openWork
-    if ticket.isStarted { return .started }
+    // The tracker can learn of it later than the factory.
+    if ticket.isStarted || openWork.contains(where: { $0.ticket == ticket.key }) { return .started }
     if !ticket.isReady || !before.isEmpty { return .waitsFor(before) }
-    return open.isEmpty ? nil : .openWork(open)
+    return nil
   }
   public func canStart(_ ticket: TicketQueue.Ticket) -> Bool { hold(on: ticket) == nil }
 
@@ -119,7 +120,6 @@ public enum StartHold: Hashable, Sendable {
   case started
   /// Empty when the tracker doesn't name what the ticket waits for.
   case waitsFor([TicketKey])
-  case openWork([WorkItem])
 
   static func now(
     _ key: TicketKey, _ board: ScreenState<Board>, _ queue: ScreenState<TicketQueue>, at now: Date

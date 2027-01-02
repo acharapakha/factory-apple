@@ -19,12 +19,14 @@ enum Decision: Identifiable {
   var state: TicketState {
     switch self {
     case .approval(let request, _): request.critical.request
-    case .item(let item): item.state
+    case .item(let item): item.asks.map { TicketState($0, item.state.tone) } ?? item.state
     }
   }
+  /// The ticket's own title, as on its page. Of several requests each has the one it was asked with.
   var title: OutsideTitle? {
     switch self {
-    case .approval(let request, _): request.outsideTitle
+    case .approval(let request, let item):
+      (item?.approvals.count == 1 ? item?.outsideTitle : nil) ?? request.outsideTitle
     case .item(let item): item.outsideTitle
     }
   }
@@ -58,6 +60,22 @@ enum Decision: Identifiable {
       return item.approvals.count == 1 ? .approval(request, item) : .item(item)
     }
     return asked + (board.needsYou + board.unknown).map(Decision.item)
+  }
+}
+
+extension WorkItem {
+  /// What the owner is asked for, where the board's word is only that somebody is needed.
+  fileprivate var asks: String? {
+    let facts = record.facts
+    guard approvals.isEmpty, status.attention == .needsYou, !isStopped else { return nil }
+    if facts.state == .known(.awaitingType) { return "Kind of work" }
+    switch facts.tasks?.lazy.compactMap(\.phase).first(where: {
+      [.known(.awaitingInput), .known(.awaitingApproval)].contains($0)
+    }) {
+    case .known(.awaitingInput): return "Agent question"
+    case .known(.awaitingApproval): return "Agent permission"
+    default: return facts.stage == "brief" ? "Choice of direction" : nil
+    }
   }
 }
 

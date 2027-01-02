@@ -66,6 +66,34 @@ public struct ApprovalCard: Identifiable, Hashable, Sendable {
     public let text: String
     /// Not one of the lines that are known to be harmless. It stands where it is read before a decision.
     public let isWarning: Bool
+
+    /// The line as a page says it to the owner. The factory writes its own headlines as commands, some in capitals. Only
+    /// those are put differently, and a line that isn't one of them stays as it is.
+    public var sentence: String {
+      for (start, words) in Self.headlines {
+        if let found = text.prefixMatch(of: start) { return words + text[found.range.upperBound...] }
+      }
+      return text
+    }
+    nonisolated(unsafe) private static let headlines: [(start: Regex<Substring>, words: String)] = [
+      (/MAKE A CRITICAL CHANGE\./, "This is a critical change."),
+      (/CHANGED AFTER A RED CHECK$/, "This was changed after a failed check."),
+      (/THIS WAITS FOR YOUR ANSWER\./, "This waits for your answer."),
+      (/PUBLISH THE TICKET'S CODE OR ADDRESS\./, "This publishes the ticket's code or address."),
+      (/MERGE A PUBLISHED CHANGE THAT NAMES ITS TICKET\./, "This merges a published change that names its ticket."),
+      (
+        /If that must not happen, reject this change\. It would also:$/, "If that must not happen, reject this change. Otherwise:"
+      ),
+      (/(?:It would also|Specifically, it would):$/, "If you approve:"),
+      (
+        /push a change and merge it\. First what the change says about itself, then what would be done\.$/,
+        "The factory pushes this change and merges it. First comes what the change says about itself, then what would be done."
+      ),
+      (/Do these steps, each at most once:$/, "The factory does these steps, each at most once:"),
+      (/push a change and open a pull request\./, "The factory pushes this change and opens a pull request."),
+      (/push a change and update pull request (?=#)/, "The factory pushes this change and updates pull request "),
+      (/merge the open pull request (?=#)/, "The factory merges the open pull request "),
+    ]
   }
   public struct Step: Identifiable, Hashable, Sendable {
     public let id: String

@@ -181,6 +181,26 @@ private struct Cases: Decodable {
   for each in Cases.all.fileCounts { #expect(CardLines.countPoint(each.lines, files: each.files) == each.point) }
 }
 
+/// Why: the factory's headlines are commands, some in capitals, and read as orders to the owner. What is approved and what
+/// warns must stay the same, and words of others stand in quotes and are never touched.
+@Test func aPageSaysTheFactorysHeadlinesAsSentences() {
+  let would = [
+    "MAKE A CRITICAL CHANGE. Fixed rules say so:", "  It changes a login.", "It would also:",
+    "push a change and merge it. First what the change says about itself, then what would be done.",
+    #"Pull request title: "MAKE A CRITICAL CHANGE. It would also:""#, "A line that nobody knows.",
+  ]
+  let card = ApprovalCard(
+    id: "a", digest: "d", title: "", end: nil, isDecidable: true, critical: .critical([]), would: would.joined(separator: "\n"),
+    isUntrusted: true, steps: [], evidence: [], change: .none)
+  #expect(card.lines.map(\.text) == would && card.lines.map(\.isWarning) == [false, false, false, false, false, true])
+  #expect(
+    card.lines.map(\.sentence) == [
+      "This is a critical change. Fixed rules say so:", would[1], "If you approve:",
+      "The factory pushes this change and merges it. First comes what the change says about itself, then what would be done.",
+      would[4], would[5],
+    ])
+}
+
 /// Why: a request that names fewer files than its change has would hide the others.
 @Test func aCardWarnsWhenItsFilesDontFit() {
   let twice = "diff --git a/l b/l\ndeleted file mode 120000\ndiff --git a/l b/l\nnew file mode 100644\n"
