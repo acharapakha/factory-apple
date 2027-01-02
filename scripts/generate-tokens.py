@@ -86,6 +86,18 @@ def swift_tone(group: dict[str, str], indent: str, path: str) -> str:
     ])
 
 
+def swift_progress(group: dict[str, str], indent: str, path: str) -> str:
+    require_exact_keys(group, {"track", "done", "stripe", "stripe-soft"}, path)
+    return "\n".join([
+        "ProgressPalette(",
+        f"{indent}    track: {swift_hex(group['track'])},",
+        f"{indent}    done: {swift_hex(group['done'])},",
+        f"{indent}    stripe: {swift_hex(group['stripe'])},",
+        f"{indent}    stripeSoft: {swift_hex(group['stripe-soft'])}",
+        f"{indent})",
+    ])
+
+
 def swift_theme(name: str, theme: dict, path: str) -> str:
     require_exact_keys(theme, {"label", "colorScheme", "colors"}, path)
     colors = theme["colors"]
@@ -102,6 +114,7 @@ def swift_theme(name: str, theme: dict, path: str) -> str:
             "text-secondary",
             "text-muted",
             "accent",
+            "accent-edge",
             "accent-text",
             "accent-muted",
             "on-accent",
@@ -110,6 +123,7 @@ def swift_theme(name: str, theme: dict, path: str) -> str:
             "border",
             "border-emphasized",
             "border-control",
+            "progress",
             "success",
             "warning",
             "danger",
@@ -139,6 +153,7 @@ def swift_theme(name: str, theme: dict, path: str) -> str:
         ("textSecondary", swift_hex(colors["text-secondary"])),
         ("textMuted", swift_hex(colors["text-muted"])),
         ("accent", swift_hex(colors["accent"])),
+        ("accentEdge", swift_hex(colors["accent-edge"])),
         ("accentText", swift_hex(colors["accent-text"])),
         ("accentMuted", swift_hex(colors["accent-muted"])),
         ("onAccent", swift_hex(colors["on-accent"])),
@@ -147,6 +162,7 @@ def swift_theme(name: str, theme: dict, path: str) -> str:
         ("border", swift_hex(colors["border"])),
         ("borderEmphasized", swift_hex(colors["border-emphasized"])),
         ("borderControl", swift_hex(colors["border-control"])),
+        ("progress", swift_progress(colors["progress"], indent, f"{path}.colors.progress")),
         ("success", swift_tone(colors["success"], indent, f"{path}.colors.success")),
         ("warning", swift_tone(colors["warning"], indent, f"{path}.colors.warning")),
         ("danger", swift_tone(colors["danger"], indent, f"{path}.colors.danger")),
@@ -179,12 +195,18 @@ def render(tokens: dict) -> str:
         "tokens",
     )
     typo = tokens["typography"]
-    require_exact_keys(typo, {"sizePx", "lineHeight", "maxLineLengthCh"}, "tokens.typography")
+    require_exact_keys(typo, {"sizePx", "phonePx", "lineHeight", "maxLineLengthCh"}, "tokens.typography")
     size_px = typo["sizePx"]
     require_exact_keys(
         size_px,
-        {"xs", "sm", "body", "bodyCompact", "code", "h4", "h3", "h2", "h1"},
+        {"xs", "sm", "body", "code", "h4", "h3", "h2", "h1"},
         "tokens.typography.sizePx",
+    )
+    phone_px = typo["phonePx"]
+    require_exact_keys(
+        phone_px,
+        {"caption", "body", "headline", "title", "largeTitle"},
+        "tokens.typography.phonePx",
     )
     line_height = typo["lineHeight"]
     require_exact_keys(
@@ -211,7 +233,7 @@ def render(tokens: dict) -> str:
         "tokens.sizePx",
     )
     themes = tokens["themes"]
-    require_exact_keys(themes, {"solarized-dark", "paper"}, "tokens.themes")
+    require_exact_keys(themes, {"solarized-dark", "paper", "factory-light", "factory-dark"}, "tokens.themes")
 
     return f"""// Generated from tokens.json by scripts/generate-tokens.py.
 // Do not edit by hand; re-run `python3 scripts/generate-tokens.py`.
@@ -300,6 +322,14 @@ public struct TonePalette: Sendable, Equatable, Hashable {{
     }}
 }}
 
+/// The bar of a ticket's stages. A stage at work has stripes of two colours.
+public struct ProgressPalette: Sendable, Equatable, Hashable {{
+    public let track: HexColor
+    public let done: HexColor
+    public let stripe: HexColor
+    public let stripeSoft: HexColor
+}}
+
 public struct ThemePalette: Sendable, Equatable, Hashable {{
     public let label: String
     public let colorScheme: ColorScheme
@@ -313,6 +343,7 @@ public struct ThemePalette: Sendable, Equatable, Hashable {{
     public let textSecondary: HexColor
     public let textMuted: HexColor
     public let accent: HexColor
+    public let accentEdge: HexColor
     public let accentText: HexColor
     public let accentMuted: HexColor
     public let onAccent: HexColor
@@ -321,6 +352,7 @@ public struct ThemePalette: Sendable, Equatable, Hashable {{
     public let border: HexColor
     public let borderEmphasized: HexColor
     public let borderControl: HexColor
+    public let progress: ProgressPalette
     public let success: TonePalette
     public let warning: TonePalette
     public let danger: TonePalette
@@ -339,12 +371,20 @@ public enum GeneratedTokens {{
         public static let xs: CGFloat = {fmt_float(size_px["xs"])}
         public static let sm: CGFloat = {fmt_float(size_px["sm"])}
         public static let body: CGFloat = {fmt_float(size_px["body"])}
-        public static let bodyCompact: CGFloat = {fmt_float(size_px["bodyCompact"])}
         public static let code: CGFloat = {fmt_float(size_px["code"])}
         public static let h4: CGFloat = {fmt_float(size_px["h4"])}
         public static let h3: CGFloat = {fmt_float(size_px["h3"])}
         public static let h2: CGFloat = {fmt_float(size_px["h2"])}
         public static let h1: CGFloat = {fmt_float(size_px["h1"])}
+
+        /// What the iPhone uses instead of the sizes above.
+        public enum Phone {{
+            public static let caption: CGFloat = {fmt_float(phone_px["caption"])}
+            public static let body: CGFloat = {fmt_float(phone_px["body"])}
+            public static let headline: CGFloat = {fmt_float(phone_px["headline"])}
+            public static let title: CGFloat = {fmt_float(phone_px["title"])}
+            public static let largeTitle: CGFloat = {fmt_float(phone_px["largeTitle"])}
+        }}
 
         public static let lineHeightTight: CGFloat = {fmt_float(line_height["tight"])}
         public static let lineHeightHeading: CGFloat = {fmt_float(line_height["heading"])}
@@ -388,6 +428,10 @@ public enum GeneratedTokens {{
 {swift_theme("solarizedDark", themes["solarized-dark"], "tokens.themes.solarized-dark")}
 
 {swift_theme("paper", themes["paper"], "tokens.themes.paper")}
+
+{swift_theme("factoryLight", themes["factory-light"], "tokens.themes.factory-light")}
+
+{swift_theme("factoryDark", themes["factory-dark"], "tokens.themes.factory-dark")}
 }}
 """
 

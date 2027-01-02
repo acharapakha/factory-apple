@@ -44,6 +44,10 @@ public struct ItemFacts: Hashable, Sendable {
   public var lastChange: Date?
   /// The present step, such as `implement`, `validate`, `review` or `ship`.
   public var stage: String?
+  /// The number of the stage's visit. It goes on over all passes, so a high one means that the work was sent back.
+  public var stagePass: Int?
+  /// Which stages there are. Nil when the factory doesn't say.
+  public var workType: String?
   /// Nil when they are unknown.
   public var tasks: [Task]?
   public var endReason: String?
@@ -53,7 +57,8 @@ public struct ItemFacts: Hashable, Sendable {
 
   public init(
     state: Open<State>, lastChange: Date? = nil, stage: String? = nil, tasks: [Task]? = nil, endReason: String? = nil,
-    waitUntil: Date? = nil, waitsFor: Wait? = nil, pullRequest: PullRequest = .none
+    waitUntil: Date? = nil, waitsFor: Wait? = nil, pullRequest: PullRequest = .none, stagePass: Int? = nil,
+    workType: String? = nil
   ) {
     self.state = state
     self.lastChange = lastChange
@@ -63,6 +68,8 @@ public struct ItemFacts: Hashable, Sendable {
     self.waitUntil = waitUntil
     self.waitsFor = waitsFor
     self.pullRequest = pullRequest
+    self.stagePass = stagePass
+    self.workType = workType
   }
 }
 

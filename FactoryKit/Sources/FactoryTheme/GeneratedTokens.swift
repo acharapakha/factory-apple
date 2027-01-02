@@ -85,6 +85,14 @@ public struct TonePalette: Sendable, Equatable, Hashable {
     }
 }
 
+/// The bar of a ticket's stages. A stage at work has stripes of two colours.
+public struct ProgressPalette: Sendable, Equatable, Hashable {
+    public let track: HexColor
+    public let done: HexColor
+    public let stripe: HexColor
+    public let stripeSoft: HexColor
+}
+
 public struct ThemePalette: Sendable, Equatable, Hashable {
     public let label: String
     public let colorScheme: ColorScheme
@@ -98,6 +106,7 @@ public struct ThemePalette: Sendable, Equatable, Hashable {
     public let textSecondary: HexColor
     public let textMuted: HexColor
     public let accent: HexColor
+    public let accentEdge: HexColor
     public let accentText: HexColor
     public let accentMuted: HexColor
     public let onAccent: HexColor
@@ -106,6 +115,7 @@ public struct ThemePalette: Sendable, Equatable, Hashable {
     public let border: HexColor
     public let borderEmphasized: HexColor
     public let borderControl: HexColor
+    public let progress: ProgressPalette
     public let success: TonePalette
     public let warning: TonePalette
     public let danger: TonePalette
@@ -124,12 +134,20 @@ public enum GeneratedTokens {
         public static let xs: CGFloat = 13.0
         public static let sm: CGFloat = 15.0
         public static let body: CGFloat = 17.0
-        public static let bodyCompact: CGFloat = 16.5
         public static let code: CGFloat = 15.0
         public static let h4: CGFloat = 17.0
         public static let h3: CGFloat = 20.0
         public static let h2: CGFloat = 24.0
         public static let h1: CGFloat = 32.0
+
+        /// What the iPhone uses instead of the sizes above.
+        public enum Phone {
+            public static let caption: CGFloat = 13.0
+            public static let body: CGFloat = 15.0
+            public static let headline: CGFloat = 17.0
+            public static let title: CGFloat = 20.0
+            public static let largeTitle: CGFloat = 30.0
+        }
 
         public static let lineHeightTight: CGFloat = 1.25
         public static let lineHeightHeading: CGFloat = 1.35
@@ -183,6 +201,7 @@ public enum GeneratedTokens {
         textSecondary: HexColor(hex: "#93a1a1", r: 147, g: 161, b: 161, a: 255),
         textMuted: HexColor(hex: "#8b9d9f", r: 139, g: 157, b: 159, a: 255),
         accent: HexColor(hex: "#2aa198", r: 42, g: 161, b: 152, a: 255),
+        accentEdge: HexColor(hex: "#2aa198", r: 42, g: 161, b: 152, a: 255),
         accentText: HexColor(hex: "#4dd0c6", r: 77, g: 208, b: 198, a: 255),
         accentMuted: HexColor(hex: "#2aa19833", r: 42, g: 161, b: 152, a: 51),
         onAccent: HexColor(hex: "#002b36", r: 0, g: 43, b: 54, a: 255),
@@ -191,6 +210,12 @@ public enum GeneratedTokens {
         border: HexColor(hex: "#1d4a55", r: 29, g: 74, b: 85, a: 255),
         borderEmphasized: HexColor(hex: "#6b828a", r: 107, g: 130, b: 138, a: 255),
         borderControl: HexColor(hex: "#6b828a", r: 107, g: 130, b: 138, a: 255),
+        progress: ProgressPalette(
+            track: HexColor(hex: "#1d4a55", r: 29, g: 74, b: 85, a: 255),
+            done: HexColor(hex: "#2aa198", r: 42, g: 161, b: 152, a: 255),
+            stripe: HexColor(hex: "#2aa198", r: 42, g: 161, b: 152, a: 255),
+            stripeSoft: HexColor(hex: "#4dd0c6", r: 77, g: 208, b: 198, a: 255)
+        ),
         success: TonePalette(
             solid: HexColor(hex: "#859900", r: 133, g: 153, b: 0, a: 255),
             onSolid: HexColor(hex: "#002b36", r: 0, g: 43, b: 54, a: 255),
@@ -262,6 +287,7 @@ public enum GeneratedTokens {
         textSecondary: HexColor(hex: "#575550", r: 87, g: 85, b: 80, a: 255),
         textMuted: HexColor(hex: "#6b6963", r: 107, g: 105, b: 99, a: 255),
         accent: HexColor(hex: "#1f5f96", r: 31, g: 95, b: 150, a: 255),
+        accentEdge: HexColor(hex: "#1f5f96", r: 31, g: 95, b: 150, a: 255),
         accentText: HexColor(hex: "#1f5f96", r: 31, g: 95, b: 150, a: 255),
         accentMuted: HexColor(hex: "#1f5f961f", r: 31, g: 95, b: 150, a: 31),
         onAccent: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
@@ -270,6 +296,12 @@ public enum GeneratedTokens {
         border: HexColor(hex: "#e3e1da", r: 227, g: 225, b: 218, a: 255),
         borderEmphasized: HexColor(hex: "#c9c6bc", r: 201, g: 198, b: 188, a: 255),
         borderControl: HexColor(hex: "#76746c", r: 118, g: 116, b: 108, a: 255),
+        progress: ProgressPalette(
+            track: HexColor(hex: "#e3e1da", r: 227, g: 225, b: 218, a: 255),
+            done: HexColor(hex: "#1f5f96", r: 31, g: 95, b: 150, a: 255),
+            stripe: HexColor(hex: "#1f5f96", r: 31, g: 95, b: 150, a: 255),
+            stripeSoft: HexColor(hex: "#5c8db8", r: 92, g: 141, b: 184, a: 255)
+        ),
         success: TonePalette(
             solid: HexColor(hex: "#1f6a37", r: 31, g: 106, b: 55, a: 255),
             onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
@@ -325,6 +357,178 @@ public enum GeneratedTokens {
             muted: HexColor(hex: "#1f6a371f", r: 31, g: 106, b: 55, a: 31),
             text: HexColor(hex: "#1a5c2f", r: 26, g: 92, b: 47, a: 255),
             dot: HexColor(hex: "#1f6a37", r: 31, g: 106, b: 55, a: 255)
+        )
+    )
+
+    public static let factoryLight = ThemePalette(
+        label: "Factory Light",
+        colorScheme: .light,
+        background: HexColor(hex: "#fbfbfd", r: 251, g: 251, b: 253, a: 255),
+        surface: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+        surfaceAlt: HexColor(hex: "#f6f7fa", r: 246, g: 247, b: 250, a: 255),
+        surfacePopover: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+        overlay: HexColor(hex: "#080b1b59", r: 8, g: 11, b: 27, a: 89),
+        text: HexColor(hex: "#1d202b", r: 29, g: 32, b: 43, a: 255),
+        textStrong: HexColor(hex: "#1d202b", r: 29, g: 32, b: 43, a: 255),
+        textSecondary: HexColor(hex: "#585f70", r: 88, g: 95, b: 112, a: 255),
+        textMuted: HexColor(hex: "#585f70", r: 88, g: 95, b: 112, a: 255),
+        accent: HexColor(hex: "#6449df", r: 100, g: 73, b: 223, a: 255),
+        accentEdge: HexColor(hex: "#6449df", r: 100, g: 73, b: 223, a: 255),
+        accentText: HexColor(hex: "#523ac8", r: 82, g: 58, b: 200, a: 255),
+        accentMuted: HexColor(hex: "#eae7fc", r: 234, g: 231, b: 252, a: 255),
+        onAccent: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+        link: HexColor(hex: "#523ac8", r: 82, g: 58, b: 200, a: 255),
+        focus: HexColor(hex: "#795af1", r: 121, g: 90, b: 241, a: 255),
+        border: HexColor(hex: "#dfe1e9", r: 223, g: 225, b: 233, a: 255),
+        borderEmphasized: HexColor(hex: "#dfe1e9", r: 223, g: 225, b: 233, a: 255),
+        borderControl: HexColor(hex: "#7a8091", r: 122, g: 128, b: 145, a: 255),
+        progress: ProgressPalette(
+            track: HexColor(hex: "#e4e5eb", r: 228, g: 229, b: 235, a: 255),
+            done: HexColor(hex: "#7257e5", r: 114, g: 87, b: 229, a: 255),
+            stripe: HexColor(hex: "#6e4cc8", r: 110, g: 76, b: 200, a: 255),
+            stripeSoft: HexColor(hex: "#826dc5", r: 130, g: 109, b: 197, a: 255)
+        ),
+        success: TonePalette(
+            solid: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#e4f7ed", r: 228, g: 247, b: 237, a: 255),
+            text: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),
+            dot: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255)
+        ),
+        warning: TonePalette(
+            solid: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#fff1d9", r: 255, g: 241, b: 217, a: 255),
+            text: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255),
+            dot: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255)
+        ),
+        danger: TonePalette(
+            solid: HexColor(hex: "#b22339", r: 178, g: 35, b: 57, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#ffeaeb", r: 255, g: 234, b: 235, a: 255),
+            text: HexColor(hex: "#b8293e", r: 184, g: 41, b: 62, a: 255),
+            dot: HexColor(hex: "#b8293e", r: 184, g: 41, b: 62, a: 255)
+        ),
+        info: TonePalette(
+            solid: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#eaf2ff", r: 234, g: 242, b: 255, a: 255),
+            text: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255),
+            dot: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255)
+        ),
+        statusRunning: TonePalette(
+            solid: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#eaf2ff", r: 234, g: 242, b: 255, a: 255),
+            text: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255),
+            dot: HexColor(hex: "#215fc3", r: 33, g: 95, b: 195, a: 255)
+        ),
+        statusWaitingForHuman: TonePalette(
+            solid: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#fff1d9", r: 255, g: 241, b: 217, a: 255),
+            text: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255),
+            dot: HexColor(hex: "#985000", r: 152, g: 80, b: 0, a: 255)
+        ),
+        statusFailed: TonePalette(
+            solid: HexColor(hex: "#b22339", r: 178, g: 35, b: 57, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#ffeaeb", r: 255, g: 234, b: 235, a: 255),
+            text: HexColor(hex: "#b8293e", r: 184, g: 41, b: 62, a: 255),
+            dot: HexColor(hex: "#b8293e", r: 184, g: 41, b: 62, a: 255)
+        ),
+        statusDone: TonePalette(
+            solid: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#e4f7ed", r: 228, g: 247, b: 237, a: 255),
+            text: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),
+            dot: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255)
+        )
+    )
+
+    public static let factoryDark = ThemePalette(
+        label: "Factory Dark",
+        colorScheme: .dark,
+        background: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+        surface: HexColor(hex: "#20232e", r: 32, g: 35, b: 46, a: 255),
+        surfaceAlt: HexColor(hex: "#292d39", r: 41, g: 45, b: 57, a: 255),
+        surfacePopover: HexColor(hex: "#20232e", r: 32, g: 35, b: 46, a: 255),
+        overlay: HexColor(hex: "#080b1b59", r: 8, g: 11, b: 27, a: 89),
+        text: HexColor(hex: "#eff1fa", r: 239, g: 241, b: 250, a: 255),
+        textStrong: HexColor(hex: "#eff1fa", r: 239, g: 241, b: 250, a: 255),
+        textSecondary: HexColor(hex: "#b2b9cd", r: 178, g: 185, b: 205, a: 255),
+        textMuted: HexColor(hex: "#b2b9cd", r: 178, g: 185, b: 205, a: 255),
+        accent: HexColor(hex: "#6144cb", r: 97, g: 68, b: 203, a: 255),
+        accentEdge: HexColor(hex: "#997df5", r: 153, g: 125, b: 245, a: 255),
+        accentText: HexColor(hex: "#b8a7ff", r: 184, g: 167, b: 255, a: 255),
+        accentMuted: HexColor(hex: "#393357", r: 57, g: 51, b: 87, a: 255),
+        onAccent: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+        link: HexColor(hex: "#b8a7ff", r: 184, g: 167, b: 255, a: 255),
+        focus: HexColor(hex: "#b7a3ff", r: 183, g: 163, b: 255, a: 255),
+        border: HexColor(hex: "#3b404f", r: 59, g: 64, b: 79, a: 255),
+        borderEmphasized: HexColor(hex: "#3b404f", r: 59, g: 64, b: 79, a: 255),
+        borderControl: HexColor(hex: "#858ca2", r: 133, g: 140, b: 162, a: 255),
+        progress: ProgressPalette(
+            track: HexColor(hex: "#414654", r: 65, g: 70, b: 84, a: 255),
+            done: HexColor(hex: "#a893ff", r: 168, g: 147, b: 255, a: 255),
+            stripe: HexColor(hex: "#a083ec", r: 160, g: 131, b: 236, a: 255),
+            stripeSoft: HexColor(hex: "#c1b6f2", r: 193, g: 182, b: 242, a: 255)
+        ),
+        success: TonePalette(
+            solid: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#1c4138", r: 28, g: 65, b: 56, a: 255),
+            text: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255),
+            dot: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255)
+        ),
+        warning: TonePalette(
+            solid: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#47351e", r: 71, g: 53, b: 30, a: 255),
+            text: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255),
+            dot: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255)
+        ),
+        danger: TonePalette(
+            solid: HexColor(hex: "#b22339", r: 178, g: 35, b: 57, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#492734", r: 73, g: 39, b: 52, a: 255),
+            text: HexColor(hex: "#ff97a6", r: 255, g: 151, b: 166, a: 255),
+            dot: HexColor(hex: "#ff97a6", r: 255, g: 151, b: 166, a: 255)
+        ),
+        info: TonePalette(
+            solid: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#22395a", r: 34, g: 57, b: 90, a: 255),
+            text: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255),
+            dot: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255)
+        ),
+        statusRunning: TonePalette(
+            solid: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#22395a", r: 34, g: 57, b: 90, a: 255),
+            text: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255),
+            dot: HexColor(hex: "#96c2ff", r: 150, g: 194, b: 255, a: 255)
+        ),
+        statusWaitingForHuman: TonePalette(
+            solid: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#47351e", r: 71, g: 53, b: 30, a: 255),
+            text: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255),
+            dot: HexColor(hex: "#ffc481", r: 255, g: 196, b: 129, a: 255)
+        ),
+        statusFailed: TonePalette(
+            solid: HexColor(hex: "#b22339", r: 178, g: 35, b: 57, a: 255),
+            onSolid: HexColor(hex: "#ffffff", r: 255, g: 255, b: 255, a: 255),
+            muted: HexColor(hex: "#492734", r: 73, g: 39, b: 52, a: 255),
+            text: HexColor(hex: "#ff97a6", r: 255, g: 151, b: 166, a: 255),
+            dot: HexColor(hex: "#ff97a6", r: 255, g: 151, b: 166, a: 255)
+        ),
+        statusDone: TonePalette(
+            solid: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255),
+            onSolid: HexColor(hex: "#171923", r: 23, g: 25, b: 35, a: 255),
+            muted: HexColor(hex: "#1c4138", r: 28, g: 65, b: 56, a: 255),
+            text: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255),
+            dot: HexColor(hex: "#75e0b3", r: 117, g: 224, b: 179, a: 255)
         )
     )
 }

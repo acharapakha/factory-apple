@@ -4,7 +4,7 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor private func launch(_ arguments: String...) -> XCUIApplication {
     continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = (arguments.contains("-scenario") ? [] : ["-recordPhone"]) + arguments
+    app.launchArguments = (arguments.contains("-scenario") ? [] : ["-recordPhone"]) + arguments + ["-still", "YES"]
     app.launch()
     return app
   }
@@ -84,10 +84,10 @@ nonisolated final class PhoneUITests: XCTestCase {
     // it lifts, or the page would run on and take the button under the bar.
     let work = app.buttons["Open work item"]
     XCTAssertTrue(work.waitForExistence(timeout: 10))
-    for _ in 0..<4 where work.frame.minY > app.frame.midY * 0.8 {
+    for _ in 0..<8 where work.frame.minY > app.frame.midY * 0.8 {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         .press(
-          forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+          forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)),
           withVelocity: .default, thenHoldForDuration: 0.3)
     }
     tapWhatIsFree(of: work, below: app.navigationBars["Decision"], above: app.staticTexts["Done"].firstMatch, in: app)
@@ -100,7 +100,7 @@ nonisolated final class PhoneUITests: XCTestCase {
   /// title was gone before anybody could have read it.
   @MainActor func testNothingTakesTheTitleOfAShortRequestAway() {
     // Larger than usual: the request has room on this screen, and the field below it has none.
-    let app = launch("-scenario", "code", "-open", "approval:approval-42", "-textSize", "xxl")
+    let app = launch("-scenario", "code", "-open", "approval:approval-42", "-textSize", "xxxl")
     tap(app.buttons["Go to decision"])
     tap(app.buttons["Approve…"])
     let code = app.secureTextFields.firstMatch
@@ -189,12 +189,9 @@ nonisolated final class PhoneUITests: XCTestCase {
 
   @MainActor func testBoardOpensATicketWithoutShowingTrackerCodes() {
     let app = launch("-boardTest")
-    // The list draws only what is in sight, and a ticket that waits stands far down.
-    let ticket = app.buttons.matching(NSPredicate(format: "label CONTAINS 'LIB-51,'")).firstMatch
-    XCTAssertTrue(app.staticTexts["Board"].firstMatch.waitForExistence(timeout: 10))
-    // By its place and not by `isHittable`: while the list still builds the row anew, that question ends the test.
-    let bar = app.tabBars.firstMatch.frame
-    for _ in 0..<12 where !(ticket.exists && ticket.frame.midY < bar.minY) { app.swipeUp() }
+    tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Choose lane'")).firstMatch)
+    tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Queue'")).firstMatch)
+    let ticket = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-51,'")).firstMatch
     tap(ticket)
     // The row says both to VoiceOver. The texts inside it have no value.
     let dependency = app.staticTexts.matching(

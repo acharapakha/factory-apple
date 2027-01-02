@@ -20,35 +20,12 @@ struct ThemeBehaviorTests {
     #expect(seen.firstUnseen == nil)
   }
 
-  @Test("Default theme is solarized-dark and paper is light")
+  @Test("Without a choice the theme is the one of the system")
   @MainActor
-  func defaultAndToggleTheme() {
-    #expect(FactoryTheme.default.id == .solarizedDark)
-    #expect(FactoryThemeID.solarizedDark.rawValue == "solarized-dark")
-    #expect(FactoryThemeID.paper.rawValue == "paper")
-    #expect(FactoryThemeID.solarizedDark.displayName == "Solarized Dark")
-    #expect(FactoryThemeID.paper.displayName == "Paper")
-
-    let appearance = FactoryAppearance()
-    #expect(appearance.themeID == .solarizedDark)
-    #expect(appearance.theme.colorScheme == .dark)
-
-    appearance.toggleTheme()
-    #expect(appearance.themeID == .paper)
-    #expect(appearance.theme.colorScheme == .light)
-
-    appearance.toggleTheme()
-    #expect(appearance.themeID == .solarizedDark)
-  }
-
-  @Test("Theme ID parser accepts canonical IDs and aliases and rejects unknown names")
-  func themeIDParsing() {
-    #expect(FactoryThemeID.parse("solarized-dark") == .solarizedDark)
-    #expect(FactoryThemeID.parse("solarizedDark") == .solarizedDark)
-    #expect(FactoryThemeID.parse("dark") == .solarizedDark)
-    #expect(FactoryThemeID.parse("paper") == .paper)
-    #expect(FactoryThemeID.parse("light") == .paper)
-    #expect(FactoryThemeID.parse("midnight") == nil)
+  func themeFollowsTheSystem() {
+    #expect(FactoryAppearance().theme(in: .light).id == .factoryLight)
+    #expect(FactoryAppearance().theme(in: .dark).id == .factoryDark)
+    #expect(FactoryAppearance(themeID: .factoryLight).theme(in: .dark).id == .factoryLight)
   }
 
   @Test("Dynamic Type scaling grows monotonically up to accessibility5 for every type style")
@@ -213,9 +190,9 @@ struct ThemeBehaviorTests {
       flush()
       #expect(probe.lastID == initialID, "Child @State reset when enabling text size override")
 
-      appearance.toggleTheme()
+      window.appearance = NSAppearance(named: .darkAqua)
       flush()
-      #expect(probe.lastID == initialID, "Child @State reset when toggling theme")
+      #expect(probe.lastID == initialID, "Child @State reset when the system changes its look")
 
       appearance.dynamicTypeSizeOverride = nil
       flush()

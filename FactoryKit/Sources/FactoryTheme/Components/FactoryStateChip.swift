@@ -18,11 +18,18 @@ public struct FactoryStateChip: View {
     self.showsIndicator = showsIndicator
   }
 
+  @ScaledMetric(relativeTo: .caption) private var dot: CGFloat = 6
+
   public var body: some View {
     let shape = RoundedRectangle(cornerRadius: FactoryRadius.inner, style: .continuous)
     HStack(spacing: FactorySpacing.xs + 2) {
       if showsIndicator {
-        FactoryToneMark(tone: tone, size: 9)
+        if isPhone {
+          // The word says the state. The dot is only the board's look.
+          Circle().fill(theme.mark(tone)).frame(width: dot, height: dot).accessibilityHidden(true)
+        } else {
+          FactoryToneMark(tone: tone, size: 9)
+        }
       }
       Text(title)
         .factoryFont(.captionStrong)
@@ -30,10 +37,10 @@ public struct FactoryStateChip: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, FactorySpacing.sm)
-    .padding(.vertical, FactorySpacing.xs)
+    .padding(.vertical, isPhone ? 2 : FactorySpacing.xs)
     .background(shape.fill(theme.fill(tone)))
     .overlay {
-      if tone == .neutral {
+      if tone == .neutral, !isPhone {
         shape.strokeBorder(theme.borderEmphasized, lineWidth: FactoryMetrics.borderWidth)
       }
     }

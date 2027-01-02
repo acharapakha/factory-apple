@@ -330,3 +330,21 @@ public struct ProjectsButton: View {
     if let projects = session?.projectsToShow { Button("Projects", systemImage: "square.stack") { projects.isShown = true } }
   }
 }
+
+/// The name of the open project, which leads to all projects. Where there are none to choose from it is no button.
+public struct ProjectsLink<Name: View>: View {
+  @Environment(FactorySession.self) private var session: FactorySession?
+  private let name: (_ leadsOn: Bool) -> Name
+  public init(@ViewBuilder name: @escaping (_ leadsOn: Bool) -> Name) { self.name = name }
+  public var body: some View {
+    if let projects = session?.projectsToShow {
+      Button {
+        projects.isShown = true
+      } label: {
+        name(true)
+      }.buttonStyle(.plain).accessibilityHint("Shows all projects")
+    } else {
+      name(false)
+    }
+  }
+}

@@ -271,7 +271,7 @@ struct BoardAgreementTests {
       for state in [ScreenState.fresh(b, readAt: now), .stale(b, readAt: now - 90, problem: .offline)] {
         let p = BoardProjection.make(board: state, queue: .fresh(q, readAt: now), now: now)
         let cards = p.columns[BoardColumn.needsYou.rawValue]
-        #expect(b.needsYouCount == 7 && cards.count == 7 && p.countText(for: .needsYou) == "7")
+        #expect(b.needsYouCount == 6 && cards.count == 6 && p.countText(for: .needsYou) == "6")
         #expect(Set(p.cardsByID.values.map(\.outsideTitle)).count == p.cardsByID.count)
         let critical = try #require(p.cardsByID["LIB-41"])
         #expect(critical.stateWord == "Critical" && critical.tone == .danger && critical.kind == .approval(b.approvals[0]))

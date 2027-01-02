@@ -19,8 +19,15 @@
     ) -> ItemRecord {
       let id = ItemID("item-\(number)")
       return ItemRecord(
-        id: id, ticket: TicketKey("LIB-\(number)"), title: title, startedAt: ago(minutes: started), facts: facts,
+        id: id, ticket: TicketKey("LIB-\(number)"), title: title, startedAt: ago(minutes: started), facts: Self.staged(facts),
         version: Self.version(1, id, facts))
+    }
+    /// All of it is work with a review, in its first pass.
+    private static func staged(_ facts: ItemFacts) -> ItemFacts {
+      var facts = facts
+      facts.workType = "ticket_with_review"
+      facts.stagePass = facts.stage.flatMap { ["implement": 1, "review": 2, "ship": 3][$0] }
+      return facts
     }
     /// The one run of an item keeps its name.
     static func version(_ revision: Int, _ id: ItemID, _ facts: ItemFacts) -> ItemVersion {

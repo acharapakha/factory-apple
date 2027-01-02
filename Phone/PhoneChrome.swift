@@ -32,10 +32,10 @@ extension Critical {
 
 struct StaleNotice: Equatable {
   let message: String
-  let tone: FactoryTone
+  let isProblem: Bool
   static func forState<Value>(_ state: ScreenState<Value>) -> StaleNotice? {
     guard let note = state.staleNote, case .stale(_, _, let problem) = state else { return nil }
-    return StaleNotice(message: note, tone: problem == nil ? .attention : .danger)
+    return StaleNotice(message: note, isProblem: problem != nil)
   }
 }
 
@@ -47,9 +47,9 @@ struct StaleBanner<Value: Sendable>: View {
   var body: some View {
     if let notice = StaleNotice.forState(state) {
       VStack(alignment: .leading, spacing: FactorySpacing.sm) {
-        FactoryBanner(tone: notice.tone, title: "Old answer", message: notice.message)
+        FactoryBanner(tone: .attention, title: notice.isProblem ? "No new answer" : "Old answer", message: notice.message)
         Button(isAsking ? "Checking…" : "Check now") { Task { await onRefresh() } }
-          .buttonStyle(PhoneButtonStyle(.secondary)).disabled(isAsking)
+          .buttonStyle(PhoneButtonStyle(.link)).disabled(isAsking)
       }
     }
   }
@@ -260,7 +260,9 @@ struct QuoteBlock: View {
       Rectangle().fill(theme.borderControl).frame(width: FactorySpacing.xs).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: FactorySpacing.xs) {
         Text(verbatim: text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(horizontal: false, vertical: true)
-        if let source { Text(source).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+        if let source {
+          Text(source).factoryFont(.caption).foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+        }
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -325,28 +327,29 @@ struct PhoneDock<Actions: View>: View {
 }
 
 struct PhoneButtonStyle: ButtonStyle {
-  enum Kind { case primary, secondary, danger }
+  enum Kind { case primary, secondary, danger, link }
   @Environment(\.factoryTheme) private var theme
   @Environment(\.isEnabled) private var isEnabled
   let kind: Kind
   init(_ kind: Kind) { self.kind = kind }
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: FactoryRadius.container, style: .continuous)
-    let fg =
-      !isEnabled ? theme.textMuted : kind == .primary ? theme.onAccent : kind == .danger ? theme.text(.danger) : theme.textStrong
-    let bg =
-      !isEnabled
-      ? theme.surfaceAlt
-      : kind == .primary
-        ? theme.accent.opacity(configuration.isPressed ? 0.8 : 1)
-        : configuration.isPressed ? (kind == .danger ? theme.fill(.danger) : theme.surfacePopover) : theme.surfaceAlt
-    let border =
-      !isEnabled ? theme.border : kind == .primary ? .clear : kind == .danger ? theme.mark(.danger) : theme.borderControl
-    configuration.label.factoryFont(.bodyStrong).multilineTextAlignment(.center).foregroundStyle(fg)
-      .padding(.horizontal, FactorySpacing.lg).padding(.vertical, FactorySpacing.md)
-      .frame(maxWidth: .infinity, minHeight: FactoryMetrics.controlLg)
-      .background(shape.fill(bg)).overlay(shape.strokeBorder(border, lineWidth: FactoryMetrics.borderWidth)).contentShape(
-        Rectangle())
+    let (ink, fill, pressed, edge): (Color, Color, Color, Color) =
+      switch kind {
+      case _ where !isEnabled: (theme.textMuted, theme.surfaceAlt, theme.surfaceAlt, theme.border)
+      case .primary: (theme.onAccent, theme.accent, theme.accent.opacity(0.8), theme.palette.accentEdge.color)
+      case .secondary: (theme.textStrong, theme.surface, theme.surfaceAlt, theme.borderControl)
+      case .danger: (theme.text(.danger), theme.surface, theme.fill(.danger), theme.borderControl)
+      case .link: (theme.link, .clear, theme.accentMuted, .clear)
+      }
+    let isLink = kind == .link
+    configuration.label.factoryFont(.bodyStrong).multilineTextAlignment(.center)
+      .foregroundStyle(ink)
+      .padding(.horizontal, isLink ? 0 : FactorySpacing.lg).padding(.vertical, FactorySpacing.md)
+      .frame(maxWidth: isLink ? nil : .infinity, minHeight: isLink ? FactoryMetrics.controlMin : FactoryMetrics.controlLg)
+      .background(shape.fill(isLink && !isEnabled ? .clear : configuration.isPressed ? pressed : fill))
+      .overlay(shape.strokeBorder(isLink ? .clear : edge, lineWidth: FactoryMetrics.borderWidth))
+      .contentShape(Rectangle())
   }
 }
 
@@ -379,17 +382,12 @@ struct OutstandingMenu: ToolbarContent {
 
 struct PhoneToolbarControls: ToolbarContent {
   @Environment(FactoryDesk.self) private var desk
-  let appearance: FactoryAppearance
+  var showsProjects = true
   var body: some ToolbarContent {
+    FactoryMark()
     OutstandingMenu(desk: desk)
     ToolbarItemGroup(placement: .topBarTrailing) {
-      Button {
-        appearance.toggleTheme()
-      } label: {
-        Image(systemName: appearance.themeID == .solarizedDark ? "sun.max" : "moon")
-      }
-      .accessibilityLabel(appearance.themeID == .solarizedDark ? "Switch to Paper light theme" : "Switch to Solarized Dark theme")
-      ProjectsButton()
+      if showsProjects { ProjectsButton() }
       SignOutButton()
     }
   }

@@ -15,22 +15,50 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   @MainActor func testApproval() throws { try check("approval") }
   @MainActor func testCode() throws { try check("code") }
 
+  /// Why: what a list says when there is nothing, no answer or only an old one is as much of it as the everyday look, and
+  /// each needs its words. It isn't audited, for it is made of the pieces that the checks above audit.
+  @MainActor func testSituationsLight() { openSituations("light") }
+  @MainActor func testSituationsDark() { openSituations("dark") }
+  @MainActor private func openSituations(_ look: String) {
+    continueAfterFailure = true
+    for screen in Self.situations { _ = open(screen, look: look, isLargest: false) }
+  }
+
   private struct Screen {
     let name: String
     /// What starts it, and the buttons that lead on from there. Without a scenario the app asks for a login.
     let arguments, taps: [String]
     /// The text that shows that the screen is there.
     let ready: String
-    let texts, controls: Set<String>
+    var texts: Set<String> = [], controls: Set<String> = []
   }
+  private static let situations = [
+    Screen(name: "needs-you", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 6"),
+    Screen(name: "nothing-waiting", arguments: ["-scenario", "nobodyNeeded"], taps: [], ready: "Nothing waiting"),
+    Screen(name: "inbox-unknown", arguments: ["-scenario", "inboxUnknown"], taps: [], ready: "Needs you, Unknown"),
+    Screen(name: "loading", arguments: ["-scenario", "slow"], taps: [], ready: "Asking the factory…"),
+    Screen(name: "no-answer", arguments: ["-scenario", "offline"], taps: [], ready: "No answer from the factory"),
+    Screen(name: "old-answer", arguments: ["-scenario", "goesOffline"], taps: [], ready: "No new answer"),
+    Screen(name: "tickets", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map"),
+    Screen(
+      name: "lanes", arguments: ["-scenario", "everyday", "-open", "board"], taps: ["Choose lane*"], ready: "Ticket lane"),
+    Screen(
+      name: "queue-lane", arguments: ["-scenario", "everyday", "-open", "board"], taps: ["Choose lane*", "Queue*"],
+      ready: "library-map"),
+    Screen(
+      name: "ended-lane", arguments: ["-scenario", "everyday", "-open", "board"], taps: ["Choose lane*", "Ended*"],
+      ready: "library-map"),
+    Screen(
+      name: "empty-lane", arguments: ["-scenario", "empty", "-open", "board"], taps: [], ready: "No tickets here"),
+  ]
   private static let secondFactor = "Pull request title, \"Ask for a second factor*"
   private static let screens = [
     Screen(
-      name: "queue", arguments: ["-scenario", "everyday"], taps: [], ready: "7 need you",
-      texts: ["Needs you", "7 need you", "More approvals", "Needs attention"], controls: ["Board", "Switch to *"]),
+      name: "queue", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 6",
+      texts: ["Needs you, 6", "In progress, *"], controls: ["Tickets", "library-map tickets"]),
     Screen(
       name: "board", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map",
-      texts: ["Board", "library-map"], controls: ["Needs you"]),
+      texts: ["Tickets", "library-map"], controls: ["Needs you", "Choose lane, In progress, *"]),
     Screen(
       name: "item", arguments: ["-scenario", "everyday", "-open", "item:item-38"], taps: [], ready: "What you can do",
       texts: ["Needs you", "Ticket title, \"Keep the filter*", "What you can do", "History"], controls: ["End item…"]),
@@ -71,42 +99,42 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       texts: ["Confirm approval", "Request digest"], controls: ["Go back", "One-time authenticator code", "Confirm approval"]),
   ]
 
-  @MainActor private func check(_ name: String) throws {
+  @MainActor private func check(_ screenName: String) throws {
     continueAfterFailure = true
-    let screen = try XCTUnwrap(Self.screens.first { $0.name == name })
-    for (theme, isLargest) in [("solarized-dark", false), ("paper", true)] {
-      var app = open(screen, theme: theme, isLargest: isLargest)
-      let look = "\(name)-\(theme)-\(isLargest ? "largest" : "normal")"
+    let screen = try XCTUnwrap(Self.screens.first { $0.name == screenName })
+    for (look, isLargest) in [("light", false), ("dark", true)] {
+      var app = open(screen, look: look, isLargest: isLargest)
+      let name = "\(screenName)-\(look)-\(isLargest ? "largest" : "normal")"
       func audit() throws -> (checked: Int, findings: [PhoneFinding]) {
         try PhoneAudit.audit(app, required: screen.texts, controls: screen.controls, isLargest: isLargest)
       }
       let checked: Int, findings: [PhoneFinding]
       do { (checked, findings) = try audit() } catch let stall as PhoneAuditStalled {
-        print("\(look): \(stall). Once more after a restart of the app.")
-        app = open(screen, theme: theme, isLargest: isLargest)
+        print("\(name): \(stall). Once more after a restart of the app.")
+        app = open(screen, look: look, isLargest: isLargest)
         (checked, findings) = try audit()
       }
       XCTAssertGreaterThan(checked, 3)
       let faults = findings.filter { !Self.isAccepted($0, on: screen.name) }
-      XCTAssertEqual(faults, [], look)
+      XCTAssertEqual(faults, [], name)
       if !faults.isEmpty {
         // The test has failed by now. What follows only helps to find out why: twice the system's audit of the text sizes
         // found fault with texts that the recording shows growing.
-        keepForDiagnosis(app, "\(look), after the audit")
-        app = open(screen, theme: theme, isLargest: isLargest)
+        keepForDiagnosis(app, "\(name), after the audit")
+        app = open(screen, look: look, isLargest: isLargest)
         do {
           let again = try audit().findings.filter { !Self.isAccepted($0, on: screen.name) }
-          print("For the diagnosis only, \(look), the audit after a restart of the app: \(again)")
-        } catch { print("For the diagnosis only, \(look), the audit after a restart of the app: \(error)") }
-        keepForDiagnosis(app, "\(look), after the second audit")
+          print("For the diagnosis only, \(name), the audit after a restart of the app: \(again)")
+        } catch { print("For the diagnosis only, \(name), the audit after a restart of the app: \(error)") }
+        keepForDiagnosis(app, "\(name), after the second audit")
       }
-      if name == "board" {
+      if screenName == "board" {
         // The list makes a card only when it comes into sight, and in the largest text the first is far down.
-        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-34, Ticket title'")).firstMatch
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'LIB-33,'")).firstMatch
         for _ in 0..<10 where !card.exists { app.swipeUp() }
-        XCTAssertTrue(card.exists, "No card, \(look)")
+        XCTAssertTrue(card.exists, "No card, \(name)")
       }
-      if name == "sign-in" {
+      if screenName == "sign-in" {
         // Only then the button is on, and what is off is not judged by its colors.
         for field in [app.textFields["Address"], app.secureTextFields["Login"]] {
           field.tap()
@@ -115,7 +143,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         let button = app.buttons["Sign in"]
         for _ in 0..<5 where !button.isHittable { app.swipeUp() }
         XCTAssertTrue(button.isEnabled && button.isHittable)
-        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, look)
+        XCTAssertGreaterThanOrEqual(try PhoneAudit.faintestContrast(in: button, isOneWord: true), 4.5, name)
       }
     }
   }
@@ -131,28 +159,34 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   }
 
   /// Starts the app and leads to the screen. The picture is taken here, before the audit, which scrolls the page.
-  @MainActor private func open(_ screen: Screen, theme: String, isLargest: Bool) -> XCUIApplication {
+  @MainActor private func open(_ screen: Screen, look: String, isLargest: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments =
-      screen.arguments + ["-theme", theme]
+      screen.arguments + ["-look", look, "-still", "YES"]
       + (isLargest ? ["-textSize", "ax5"] : [])
     // Before the launch: when that fails, the app must not stay behind.
     addTeardownBlock { @MainActor in app.terminate() }
     app.launch()
     // In normal text all of a ticket has room.
     for title in screen.taps where !(title == "Read on" && screen.name == "start" && !isLargest) {
-      let button = app.buttons[title].firstMatch
+      let button = app.buttons.matching(NSPredicate(format: "label LIKE %@", title)).firstMatch
       XCTAssertTrue(button.exists || button.waitForExistence(timeout: 10), "\(screen.name): no \(title)")
       if title == "Read on" { readOn(app) } else { button.tap() }
     }
     let ready = app.staticTexts[screen.ready].firstMatch
-    XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: 10), "\(screen.name): no \(screen.ready)")
-    let picture = XCTAttachment(screenshot: app.screenshot())
-    picture.name = "\(screen.name)-\(theme)-\(isLargest ? "largest" : "normal")"
+    // An answer is old only after a while.
+    let patience: TimeInterval = screen.name == "old-answer" ? 60 : 10
+    XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: patience), "\(screen.name): no \(screen.ready)")
+    let shot = app.screenshot(), picture = XCTAttachment(screenshot: shot)
+    let name = "\(screen.name)-\(look)-\(isLargest ? "largest" : "normal")"
+    picture.name = name
     picture.lifetime = .deleteOnSuccess
     add(picture)
+    if let folder = ProcessInfo.processInfo.environment["CHECK_PICTURES"] {
+      XCTAssertNoThrow(try shot.pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png")))
+    }
     // Before the audit, which scrolls the page.
-    if screen.name == "code" { checkCodeIsInSight(app, picture.name ?? "") }
+    if screen.name == "code" { checkCodeIsInSight(app, name) }
     return app
   }
 
@@ -165,10 +199,6 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
         && finding.element.trimmingCharacters(in: .whitespaces) == "\"src/account/second-factor.ts\""
     // Its box takes touches, 44 pt high. The system knows only the line in it, and why it must is said at `PhoneField`.
     case .smallTarget: screen == "code" && finding.element == "One-time authenticator code"
-    // They do grow, as the pictures in the largest text show. The audit says this of short texts in a list.
-    case .auditIssue:
-      screen == "board" && finding.detail.contains("Dynamic Type")
-        && ["Ready: ", "Waiting: ", "In progress: ", "Needs you ("].contains { finding.element.hasPrefix($0) }
     default: false
     }
   }

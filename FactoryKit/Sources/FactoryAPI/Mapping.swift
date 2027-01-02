@@ -39,7 +39,8 @@ extension ItemFacts {
       stage: item.status.stage?.stageId, tasks: tasks, endReason: item.reason.endReason,
       waitUntil: item.reason.ciWaitUntil,
       waitsFor: item.progress.waitsFor.map { Wait(Open($0.kind.word), reason: $0.reason) },
-      pullRequest: PullRequest(item.progress.pullRequest))
+      pullRequest: PullRequest(item.progress.pullRequest),
+      stagePass: item.status.stage?.traversalSeq, workType: item.status.workTypeId)
   }
 }
 

@@ -665,7 +665,7 @@
             let (_, desk, ctrl) = try await opened()
             let sheet = try await confirm(desk, .reject, .approval(ctrl.id))
             desk.goBack()
-            for theme in [FactoryTheme.solarizedDark, .paper] {
+            for theme in [FactoryTheme.factoryLight, .factoryDark] {
               let closing = ConfirmationSheet(desk: desk, id: sheet.id).factoryTheme(theme)
               let color = try await picture(theme.background, "theme color")
               try expect(try await picture(closing, "closing confirmation") == color, "a closing confirmation stays on the theme")
