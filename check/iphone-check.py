@@ -25,7 +25,7 @@ arguments = arguments.parse_args()
 if arguments.screens == "app":
     # The app takes longer to build than the demo.
     folder, project, scheme, bundle_name, suite, limit = here.parent, "Factory", "FactoryPhone", "PhoneUITests", "PhoneScreenChecks", 900
-    expected = {f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code", "Projects")}
+    expected = {f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code", "Projects", "Situations")}
 else:
     folder, project, scheme, bundle_name, suite, limit = here / "DemoPhone", "DemoPhone", "DemoPhone", "DemoPhoneUITests", "DemoPhoneUITests", 300
     expected = {"testCleanScreenAcrossThemesTextSizesAndWalk", "testEachPlantedFaultAlone", "testAllFiveFaultsTogether",

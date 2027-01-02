@@ -38,7 +38,7 @@ public struct FactoryEmptyState<Action: View>: View {
         .overlay(
           RoundedRectangle(cornerRadius: FactoryRadius.element, style: .continuous)
             .strokeBorder(
-              tone == .neutral ? theme.borderEmphasized : theme.mark(tone),
+              isPhone ? .clear : tone == .neutral ? theme.borderEmphasized : theme.mark(tone),
               lineWidth: FactoryMetrics.borderWidth
             )
         )

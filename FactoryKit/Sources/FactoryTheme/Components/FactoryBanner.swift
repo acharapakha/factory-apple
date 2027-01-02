@@ -41,7 +41,7 @@ public struct FactoryBanner<Action: View>: View {
         VStack(alignment: .leading, spacing: FactorySpacing.xs) {
           Text(title)
             .factoryFont(.bodyStrong)
-            .foregroundStyle(theme.textStrong)
+            .foregroundStyle(isPhone ? theme.text(tone) : theme.textStrong)
             .fixedSize(horizontal: false, vertical: true)
           if let message {
             Text(message)
@@ -61,13 +61,15 @@ public struct FactoryBanner<Action: View>: View {
     .background(theme.fill(tone))
     .background(theme.surface)
     .overlay(alignment: .leading) {
-      Rectangle()
-        .fill(theme.mark(tone))
-        .frame(width: FactorySpacing.xs)
-        .accessibilityHidden(true)
+      if !isPhone {
+        Rectangle()
+          .fill(theme.mark(tone))
+          .frame(width: FactorySpacing.xs)
+          .accessibilityHidden(true)
+      }
     }
     .clipShape(shape)
-    .overlay(shape.strokeBorder(theme.mark(tone), lineWidth: FactoryMetrics.borderWidth))
+    .overlay(shape.strokeBorder(isPhone ? .clear : theme.mark(tone), lineWidth: FactoryMetrics.borderWidth))
     .accessibilityElement(children: .contain)
   }
 }

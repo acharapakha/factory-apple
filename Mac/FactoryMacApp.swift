@@ -36,7 +36,7 @@ struct FactoryMacApp: App {
       DeskCommands(projects: session.projectsToShow)
       CommandGroup(before: .toolbar) {
         Picker("Theme", selection: $theme) {
-          ForEach(FactoryThemeID.allCases) { Text($0.displayName).tag($0) }
+          ForEach([FactoryThemeID.solarizedDark, .paper]) { Text($0.displayName).tag($0) }
         }
         Button("Bigger Text") { textSize += 1 }.keyboardShortcut("+").disabled(textSize >= Self.sizes.count - 1)
         Button("Smaller Text") { textSize -= 1 }.keyboardShortcut("-").disabled(textSize <= 0)

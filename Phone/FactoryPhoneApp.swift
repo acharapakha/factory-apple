@@ -20,6 +20,8 @@ struct FactoryPhoneApp: App {
     @State private var standInProjects = ProjectsScenario.fromLaunch.map { ProjectsController(StandInProjects($0)) }
   #endif
 
+  init() { PhoneFont.register() }
+
   var body: some Scene {
     WindowGroup {
       FactoryThemeRoot(appearance: appearance) {
@@ -40,7 +42,6 @@ struct FactoryPhoneApp: App {
           screens
         #endif
       }
-      .onChange(of: appearance.themeID) { PhoneLaunchOptions.keep(appearance.themeID) }
     }
   }
 
@@ -66,16 +67,15 @@ struct FactoryPhoneApp: App {
 }
 
 enum PhoneLaunchOptions {
-  static func keep(_ theme: FactoryThemeID) { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
-
   static func initialAppearance() -> FactoryAppearance {
-    let defaults = UserDefaults.standard
-    let themeID = defaults.string(forKey: "theme").flatMap(FactoryThemeID.parse) ?? .solarizedDark
+    // The phone's own settings decide. `-look light` or `-look dark` and a text size are for the tests.
     #if DEBUG
-      let textSize = defaults.string(forKey: "textSize").flatMap(parseDynamicType)
-      return FactoryAppearance(themeID: themeID, dynamicTypeSizeOverride: textSize)
+      let defaults = UserDefaults.standard
+      return FactoryAppearance(
+        themeID: defaults.string(forKey: "look").map { $0 == "dark" ? .factoryDark : .factoryLight },
+        dynamicTypeSizeOverride: defaults.string(forKey: "textSize").flatMap(parseDynamicType))
     #else
-      return FactoryAppearance(themeID: themeID)
+      return FactoryAppearance()
     #endif
   }
 
@@ -118,6 +118,7 @@ enum PhoneLaunchOptions {
 
 struct PhoneRootView: View {
   @Environment(\.scenePhase) private var phase
+  @Environment(\.factoryTheme) private var theme
   let desk: FactoryDesk
   let appearance: FactoryAppearance
   @State var navigation = PhoneNavigation()
@@ -139,14 +140,14 @@ struct PhoneRootView: View {
     TabView(selection: $navigation.selectedTab) {
       Tab("Needs you", systemImage: "tray.full", value: PhoneTab.needsYou) {
         NavigationStack(path: needsYouPath) {
-          NeedsYouScreen(desk: desk, appearance: appearance)
+          NeedsYouScreen(desk: desk) { navigation.selectedTab = .board }
             .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0, desk: desk) }
         }
-      }.badge(NeedsYouSummary.from(desk.board.state)?.badgeCount ?? 0)
+      }.badge(NeedsYouSummary.from(desk.board.state)?.badge.map { Text(verbatim: $0) })
 
-      Tab("Board", systemImage: "rectangle.split.3x1", value: PhoneTab.board) {
+      Tab("Tickets", systemImage: "rectangle.split.3x1", value: PhoneTab.board) {
         NavigationStack(path: boardPath) {
-          BoardScreen(queue: desk.queue, board: desk.board, appearance: appearance, path: boardPath)
+          BoardScreen(desk: desk)
             .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0, desk: desk) }
         }
       }
@@ -158,7 +159,7 @@ struct PhoneRootView: View {
       active in
       FactoryThemeRoot(appearance: appearance) {
         ConfirmationSheet(desk: desk, id: active.id).id(active.id)
-      }.presentationBackground(appearance.theme.background)
+      }.presentationBackground(theme.background)
     }
     .alert("Confirmation closed", isPresented: Binding(get: { desk.note != nil }, set: { if !$0 { desk.goBack() } })) {
       Button("OK") { desk.goBack() }

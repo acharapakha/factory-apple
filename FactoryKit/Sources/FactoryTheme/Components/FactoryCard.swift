@@ -36,7 +36,7 @@ public struct FactoryCard<Content: View>: View {
   public var body: some View {
     let shape = RoundedRectangle(cornerRadius: FactoryRadius.container, style: .continuous)
     HStack(alignment: .top, spacing: FactorySpacing.sm) {
-      if let tone {
+      if let tone, !isPhone || resolvedToneAccessibilityLabel != nil {
         FactoryToneMark(
           tone: tone,
           size: 12,
@@ -51,9 +51,9 @@ public struct FactoryCard<Content: View>: View {
     }
     .padding(padding)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(theme.surface)
+    .background(isPhone ? tone.map(theme.fill) ?? theme.surface : theme.surface)
     .overlay(alignment: .leading) {
-      if let tone {
+      if let tone, !isPhone {
         Rectangle()
           .fill(theme.mark(tone))
           .frame(width: FactorySpacing.xs)
@@ -63,7 +63,7 @@ public struct FactoryCard<Content: View>: View {
     .clipShape(shape)
     .overlay(
       shape.strokeBorder(
-        focused ? theme.focus : theme.border,
+        focused ? theme.focus : isPhone && tone != nil ? .clear : theme.border,
         lineWidth: focused ? FactoryMetrics.focusWidth : FactoryMetrics.borderWidth
       )
     )

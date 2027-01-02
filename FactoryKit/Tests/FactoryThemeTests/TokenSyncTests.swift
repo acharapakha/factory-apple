@@ -25,7 +25,11 @@ struct TokenSyncTests {
     #expect(GeneratedTokens.Typography.xs == CGFloat(doc.typography.sizePx.xs))
     #expect(GeneratedTokens.Typography.sm == CGFloat(doc.typography.sizePx.sm))
     #expect(GeneratedTokens.Typography.body == CGFloat(doc.typography.sizePx.body))
-    #expect(GeneratedTokens.Typography.bodyCompact == CGFloat(doc.typography.sizePx.bodyCompact))
+    #expect(GeneratedTokens.Typography.Phone.caption == CGFloat(doc.typography.phonePx.caption))
+    #expect(GeneratedTokens.Typography.Phone.body == CGFloat(doc.typography.phonePx.body))
+    #expect(GeneratedTokens.Typography.Phone.headline == CGFloat(doc.typography.phonePx.headline))
+    #expect(GeneratedTokens.Typography.Phone.title == CGFloat(doc.typography.phonePx.title))
+    #expect(GeneratedTokens.Typography.Phone.largeTitle == CGFloat(doc.typography.phonePx.largeTitle))
     #expect(GeneratedTokens.Typography.code == CGFloat(doc.typography.sizePx.code))
     #expect(GeneratedTokens.Typography.h4 == CGFloat(doc.typography.sizePx.h4))
     #expect(GeneratedTokens.Typography.h3 == CGFloat(doc.typography.sizePx.h3))
@@ -65,6 +69,8 @@ struct TokenSyncTests {
 
     assertTheme(GeneratedTokens.solarizedDark, matches: try #require(doc.themes["solarized-dark"]), label: "solarized-dark")
     assertTheme(GeneratedTokens.paper, matches: try #require(doc.themes["paper"]), label: "paper")
+    assertTheme(GeneratedTokens.factoryLight, matches: try #require(doc.themes["factory-light"]), label: "factory-light")
+    assertTheme(GeneratedTokens.factoryDark, matches: try #require(doc.themes["factory-dark"]), label: "factory-dark")
   }
 
   #if os(macOS)
@@ -103,6 +109,7 @@ struct TokenSyncTests {
     #expect(palette.textSecondary.hex == raw.textSecondary.lowercased(), "\(label).text-secondary")
     #expect(palette.textMuted.hex == raw.textMuted.lowercased(), "\(label).text-muted")
     #expect(palette.accent.hex == raw.accent.lowercased(), "\(label).accent")
+    #expect(palette.accentEdge.hex == raw.accentEdge.lowercased(), "\(label).accent-edge")
     #expect(palette.accentText.hex == raw.accentText.lowercased(), "\(label).accent-text")
     #expect(palette.accentMuted.hex == raw.accentMuted.lowercased(), "\(label).accent-muted")
     #expect(palette.onAccent.hex == raw.onAccent.lowercased(), "\(label).on-accent")
@@ -111,6 +118,11 @@ struct TokenSyncTests {
     #expect(palette.border.hex == raw.border.lowercased(), "\(label).border")
     #expect(palette.borderEmphasized.hex == raw.borderEmphasized.lowercased(), "\(label).border-emphasized")
     #expect(palette.borderControl.hex == raw.borderControl.lowercased(), "\(label).border-control")
+
+    #expect(palette.progress.track.hex == raw.progress.track.lowercased(), "\(label).progress.track")
+    #expect(palette.progress.done.hex == raw.progress.done.lowercased(), "\(label).progress.done")
+    #expect(palette.progress.stripe.hex == raw.progress.stripe.lowercased(), "\(label).progress.stripe")
+    #expect(palette.progress.stripeSoft.hex == raw.progress.stripeSoft.lowercased(), "\(label).progress.stripe-soft")
 
     assertTone(palette.success, matches: raw.success, label: "\(label).success")
     assertTone(palette.warning, matches: raw.warning, label: "\(label).warning")
@@ -143,6 +155,7 @@ private struct TokensFile: Decodable {
 
 private struct TypographyFile: Decodable {
   let sizePx: TypeSizeFile
+  let phonePx: PhoneSizeFile
   let lineHeight: LineHeightFile
   let maxLineLengthCh: Int
 }
@@ -151,12 +164,15 @@ private struct TypeSizeFile: Decodable {
   let xs: Double
   let sm: Double
   let body: Double
-  let bodyCompact: Double
   let code: Double
   let h4: Double
   let h3: Double
   let h2: Double
   let h1: Double
+}
+
+private struct PhoneSizeFile: Decodable {
+  let caption, body, headline, title, largeTitle: Double
 }
 
 private struct LineHeightFile: Decodable {
@@ -201,6 +217,7 @@ private struct ThemeColorsFile: Decodable {
   let textSecondary: String
   let textMuted: String
   let accent: String
+  let accentEdge: String
   let accentText: String
   let accentMuted: String
   let onAccent: String
@@ -209,6 +226,7 @@ private struct ThemeColorsFile: Decodable {
   let border: String
   let borderEmphasized: String
   let borderControl: String
+  let progress: ProgressFile
   let success: ToneFile
   let warning: ToneFile
   let danger: ToneFile
@@ -226,6 +244,7 @@ private struct ThemeColorsFile: Decodable {
     case textSecondary = "text-secondary"
     case textMuted = "text-muted"
     case accent
+    case accentEdge = "accent-edge"
     case accentText = "accent-text"
     case accentMuted = "accent-muted"
     case onAccent = "on-accent"
@@ -234,11 +253,21 @@ private struct ThemeColorsFile: Decodable {
     case border
     case borderEmphasized = "border-emphasized"
     case borderControl = "border-control"
+    case progress
     case success
     case warning
     case danger
     case info
     case status
+  }
+}
+
+private struct ProgressFile: Decodable {
+  let track, done, stripe, stripeSoft: String
+
+  enum CodingKeys: String, CodingKey {
+    case track, done, stripe
+    case stripeSoft = "stripe-soft"
   }
 }
 

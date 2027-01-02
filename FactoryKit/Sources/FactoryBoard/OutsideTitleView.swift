@@ -11,20 +11,25 @@ public struct OutsideTitleView: View {
   private let isHeading: Bool
   private let lines: Int?
   private let otherwise: String
+  private let showsSource: Bool
 
-  /// `otherwise` is what the app itself calls it when nobody has given it a title.
+  /// `otherwise` is what the app itself calls it when nobody has given it a title. In a list of tickets, where each row
+  /// stands under its key, `showsSource` can be off: VoiceOver still says it.
   public init(
     _ title: OutsideTitle?, _ style: FactoryTypeStyle, isHeading: Bool = false, lines: Int? = nil,
-    otherwise: String = "No title"
+    otherwise: String = "No title", showsSource: Bool = true
   ) {
     (self.title, self.style, self.isHeading, self.lines, self.otherwise) = (title, style, isHeading, lines, otherwise)
+    self.showsSource = showsSource
   }
   public var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      if let title { Text(title.sourceText).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+      if let title, showsSource { Text(title.sourceText).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
       Text(verbatim: title?.quoted ?? otherwise).factoryFont(style).foregroundStyle(theme.textStrong)
         .multilineTextAlignment(.leading).lineLimit(lines)
         .fixedSize(horizontal: false, vertical: lines == nil)
+        .accessibilityLabel(
+          [showsSource ? nil : title?.sourceText, title?.quoted ?? otherwise].compactMap(\.self).joined(separator: ", "))
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isHeading ? .isHeader : [])

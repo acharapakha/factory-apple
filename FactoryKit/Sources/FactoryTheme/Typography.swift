@@ -16,18 +16,31 @@ public enum FactoryTypeStyle: String, CaseIterable, Identifiable, Sendable {
 
   public var id: String { rawValue }
 
+  /// The app brings this font along and registers it. Without that the system's own stands in for it.
+  public static let phoneFont = "Inter"
+
   public var baseSize: CGFloat {
+    #if os(iOS)
+      switch self {
+      case .h1: GeneratedTokens.Typography.Phone.largeTitle
+      case .h2: GeneratedTokens.Typography.Phone.title
+      case .h3, .h4: GeneratedTokens.Typography.Phone.headline
+      case .body, .bodyStrong, .detail, .detailStrong: GeneratedTokens.Typography.Phone.body
+      case .caption, .captionStrong, .code, .codeSmall: GeneratedTokens.Typography.Phone.caption
+      }
+    #else
+      macSize
+    #endif
+  }
+
+  private var macSize: CGFloat {
     switch self {
     case .h1: GeneratedTokens.Typography.h1
     case .h2: GeneratedTokens.Typography.h2
     case .h3: GeneratedTokens.Typography.h3
     case .h4: GeneratedTokens.Typography.h4
     case .body, .bodyStrong:
-      #if os(iOS)
-        GeneratedTokens.Typography.bodyCompact
-      #else
-        GeneratedTokens.Typography.body
-      #endif
+      GeneratedTokens.Typography.body
     case .detail, .detailStrong: GeneratedTokens.Typography.sm
     case .caption, .captionStrong: GeneratedTokens.Typography.xs
     case .code: GeneratedTokens.Typography.code
@@ -36,6 +49,18 @@ public enum FactoryTypeStyle: String, CaseIterable, Identifiable, Sendable {
   }
 
   public var weight: Font.Weight {
+    #if os(iOS)
+      switch self {
+      case .h1, .h2, .h3, .h4, .bodyStrong, .detailStrong: .semibold
+      case .captionStrong: .medium
+      case .body, .detail, .caption, .code, .codeSmall: .regular
+      }
+    #else
+      macWeight
+    #endif
+  }
+
+  private var macWeight: Font.Weight {
     switch self {
     case .h1, .h2, .h3, .h4: .bold
     case .bodyStrong, .detailStrong, .captionStrong: .semibold
@@ -53,8 +78,13 @@ public enum FactoryTypeStyle: String, CaseIterable, Identifiable, Sendable {
   public var textStyle: Font.TextStyle {
     switch self {
     case .h1: .largeTitle
-    case .h2: .title2
-    case .h3: .title3
+    #if os(iOS)
+      case .h2: .title3
+      case .h3: .headline
+    #else
+      case .h2: .title2
+      case .h3: .title3
+    #endif
     case .h4: .headline
     case .body, .bodyStrong: .body
     case .detail, .detailStrong: .subheadline
@@ -65,6 +95,17 @@ public enum FactoryTypeStyle: String, CaseIterable, Identifiable, Sendable {
   }
 
   public var lineHeightMultiple: CGFloat {
+    #if os(iOS)
+      switch self {
+      case .h1, .h2, .h3, .h4, .caption, .captionStrong: GeneratedTokens.Typography.lineHeightTight
+      case .body, .bodyStrong, .detail, .detailStrong, .code, .codeSmall: GeneratedTokens.Typography.lineHeightUI
+      }
+    #else
+      macLineHeight
+    #endif
+  }
+
+  private var macLineHeight: CGFloat {
     switch self {
     case .h1, .h2, .h3, .h4: GeneratedTokens.Typography.lineHeightHeading
     case .body, .bodyStrong: GeneratedTokens.Typography.lineHeightBody
@@ -131,7 +172,11 @@ private struct FactoryFontModifier: ViewModifier {
 
     func body(content: Content) -> some View {
       content
-        .font(.system(size: scaledSize, weight: style.weight, design: style.design))
+        .font(
+          style.design == .monospaced
+            ? .system(size: scaledSize, weight: style.weight, design: .monospaced)
+            : .custom(FactoryTypeStyle.phoneFont, fixedSize: scaledSize).weight(style.weight).monospacedDigit()
+        )
         .lineSpacing(style.lineSpacing(forPointSize: scaledSize))
     }
   #else

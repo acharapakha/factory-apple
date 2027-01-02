@@ -1,27 +1,36 @@
 import FactoryBoard
+import FactoryEntry
 import FactoryModel
 import FactoryTheme
 import SwiftUI
 
+/// The groups of a project's tickets, with the names that the web board has for them.
+enum TicketLane: String, CaseIterable, Identifiable {
+  case inProgress = "In progress", needsYou = "Needs you", queue = "Queue", delivered = "Delivered", ended = "Ended"
+  var id: Self { self }
+}
+
 struct BoardScreen: View {
-  let queue: ScreenController<TicketQueue>
-  let board: ScreenController<Board>
-  let appearance: FactoryAppearance
-  @Binding var path: [PhoneRoute]
+  @Environment(\.factoryTheme) private var theme
+  let desk: FactoryDesk
   @State private var model = BoardModel()
+  @State private var lane = TicketLane.inProgress
+  @State private var choosesLane = false
+  private var queue: ScreenController<TicketQueue> { desk.queue }
+  private var board: ScreenController<Board> { desk.board }
 
   var body: some View {
     let boardState = board.state, queueState = queue.state
     TimelineView(.periodic(from: .now, by: 5)) { time in
-      Group {
-        if case .failed(let message) = model.projection.phase {
-          PhoneScroll {
-            FactoryEmptyState(title: "No answer", message: message, tone: .danger) {
-              Button("Try again") { Task { await refresh() } }.buttonStyle(PhoneButtonStyle(.primary))
-            }
+      PhoneScroll {
+        TabTitle("Tickets")
+        switch model.projection.phase {
+        case .loading: LoadingRows()
+        case .failed(let message):
+          FactoryEmptyState(title: "No answer", message: message, tone: .danger) {
+            Button("Try again") { Task { await refresh() } }.buttonStyle(PhoneButtonStyle(.primary))
           }
-        } else {
-          BoardListView(projection: model.projection, selection: Binding(get: { model.selection }, set: select))
+        default: tickets(model.projection)
         }
       }
       .task(id: BoardModel.key(board: boardState, queue: queueState, now: time.date)) {
@@ -32,21 +41,154 @@ struct BoardScreen: View {
       model.clearOnAccessRefusal(board: boardState, queue: queueState)
     }
     .refreshable { await refresh() }
-    .navigationTitle("Board")
-    .toolbar { PhoneToolbarControls(appearance: appearance) }
+    .navigationTitle("Tickets").navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
+    .toolbar { PhoneToolbarControls(showsProjects: false) }
+    .sheet(isPresented: $choosesLane) {
+      LaneSheet(lanes: lanes.map { ($0, count($0)) }, lane: $lane).presentationBackground(theme.background)
+    }
   }
 
   private func refresh() async { async let q: Void = queue.refresh(); async let b: Void = board.refresh(); _ = await (q, b) }
 
-  // A second tap after going back must open the same card again.
-  private func select(_ key: TicketKey?) {
-    model.selection = key
-    guard let card = model.selectedCard else { return }
-    switch card.kind {
-    case .work(let id, _, _): path.append(.item(id))
-    case .approval(let request): path.append(.approval(request.id))
-    case .trackerInProgress, .queue: path.append(.ticket(card.id))
+  @ViewBuilder private func tickets(_ projection: BoardProjection) -> some View {
+    if let project = projection.projectName {
+      ProjectsLink { leadsOn in
+        HStack(spacing: FactorySpacing.sm) {
+          Image(systemName: "shippingbox").foregroundStyle(theme.textSecondary).accessibilityHidden(true)
+          Text(verbatim: project).factoryFont(.h3).foregroundStyle(theme.heading)
+          Spacer(minLength: 0)
+          if leadsOn {
+            Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(theme.textSecondary)
+              .accessibilityHidden(true)
+          }
+        }
+        .padding(.horizontal, 14).padding(.vertical, FactorySpacing.sm).frame(minHeight: 52).modifier(Panel())
+      }
     }
+    ForEach(projection.notices) { FactoryBanner(tone: $0.tone, title: $0.title, message: $0.message) }
+    Button {
+      choosesLane = true
+    } label: {
+      HStack(spacing: FactorySpacing.sm) {
+        Text(lane.rawValue).factoryFont(.h3).foregroundStyle(theme.heading)
+        CountTag(count(lane))
+        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(theme.textSecondary)
+      }.frame(minHeight: FactoryMetrics.controlMin).contentShape(.rect)
+    }
+    .buttonStyle(.plain).accessibilityElement(children: .ignore)
+    .accessibilityLabel("Choose lane, \(lane.rawValue), \(count(lane))").accessibilityAddTraits(.isButton)
+    LazyVStack(alignment: .leading, spacing: FactorySpacing.md) { rows(projection) }
+  }
+
+  @ViewBuilder private func rows(_ projection: BoardProjection) -> some View {
+    let shown = board.state.value
+    switch lane {
+    case .needsYou:
+      if let shown, shown.needsYouCount > 0 {
+        DecisionList(board: shown, isFresh: board.state.isFresh)
+      } else if shown?.knowsAllApprovals == true {
+        empty
+      }
+    case .inProgress:
+      let cards = projection.columns[BoardColumn.inProgress.rawValue]
+      ForEach(cards) { card in
+        if case .work(let id, _, _) = card.kind, let item = shown?.item(id) {
+          WorkCard(item: item, board: board.state, note: card.ticketNote)
+        } else if case .trackerInProgress = card.kind {
+          QueueCard(card: card, isFresh: projection.isCurrent)
+        }
+      }
+      if cards.isEmpty { empty }
+    case .queue:
+      if let hold = projection.startHold {
+        Text(verbatim: "No ready ticket can be started now. \(hold)").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+      }
+      let cards = queued(projection)
+      ForEach(cards) { QueueCard(card: $0, isFresh: projection.isCurrent) }
+      if cards.isEmpty {
+        if projection.phase == .noTracker {
+          FactoryCard {
+            Text("No ticket tracker").factoryFont(.bodyStrong)
+            Text("This project has no ticket tracker that the factory can read.").factoryFont(.caption)
+          }
+        } else {
+          empty
+        }
+      }
+      if projection.backlogCount > 0 || !projection.isBacklogComplete {
+        Text("Not marked as to do (backlog and triage): \(projection.backlogText).").factoryFont(.caption)
+          .foregroundStyle(theme.textSecondary)
+      }
+    case .delivered, .ended:
+      let items = ended(lane)
+      ForEach(items) { WorkCard(item: $0, board: board.state) }
+      if items.isEmpty { empty }
+      if shown?.hasOlder == true {
+        Text("Older items exist on the factory and are not shown here.").factoryFont(.caption).foregroundStyle(
+          theme.textSecondary)
+      }
+    }
+  }
+
+  private var empty: some View {
+    FactoryCard {
+      VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+        Text("No tickets here").factoryFont(.bodyStrong).foregroundStyle(theme.heading)
+        Text("Choose another lane or project.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
+      }
+    }
+  }
+
+  private func queued(_ projection: BoardProjection) -> [BoardCard] {
+    [.ready, .waiting, .later].flatMap { (column: BoardColumn) in projection.columns[column.rawValue] }
+  }
+  private func ended(_ lane: TicketLane) -> [WorkItem] {
+    (board.state.value?.ended ?? []).filter { ($0.status.attention == .delivered) == (lane == .delivered) }
+  }
+  /// The last one only when there is something in it.
+  private var lanes: [TicketLane] { TicketLane.allCases.filter { $0 != .ended || lane == .ended || !ended(.ended).isEmpty } }
+
+  private func count(_ lane: TicketLane) -> String {
+    let projection = model.projection, shown = board.state.value
+    switch lane {
+    case .inProgress: return projection.countText(for: .inProgress).capitalized
+    case .needsYou: return shown.map { $0.knowsAllApprovals ? "\($0.needsYouCount)" : "Unknown" } ?? "Unknown"
+    case .queue:
+      if projection.phase != .noTracker, queue.state.value?.answer == nil { return "Unknown" }
+      return "\(queued(projection).count)\(projection.isComplete ? "" : "+")"
+    case .delivered, .ended: return shown.map { "\(ended(lane).count)\($0.hasOlder ? "+" : "")" } ?? "Unknown"
+    }
+  }
+}
+
+private struct LaneSheet: View {
+  @Environment(\.factoryTheme) private var theme
+  @Environment(\.dismiss) private var dismiss
+  let lanes: [(lane: TicketLane, count: String)]
+  @Binding var lane: TicketLane
+
+  var body: some View {
+    NavigationStack {
+      PhoneScroll {
+        VStack(spacing: 0) {
+          ForEach(lanes, id: \.lane) { option in
+            Button {
+              lane = option.lane; dismiss()
+            } label: {
+              HStack(spacing: FactorySpacing.sm) {
+                Text(option.lane.rawValue).factoryFont(.bodyStrong).foregroundStyle(theme.heading)
+                Spacer(minLength: 0)
+                Text(option.count).factoryFont(.caption).foregroundStyle(theme.textSecondary)
+                Image(systemName: "checkmark").foregroundStyle(theme.link).opacity(option.lane == lane ? 1 : 0)
+                  .accessibilityHidden(true)
+              }.padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityAddTraits(option.lane == lane ? .isSelected : [])
+          }
+        }.modifier(Panel())
+      }
+      .navigationTitle("Ticket lane").navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+    }.presentationDetents([.medium, .large])
   }
 }
 

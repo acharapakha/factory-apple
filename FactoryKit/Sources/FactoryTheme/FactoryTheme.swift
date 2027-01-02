@@ -3,37 +3,24 @@ import SwiftUI
 public enum FactoryThemeID: String, CaseIterable, Identifiable, Sendable, Codable {
   case solarizedDark = "solarized-dark"
   case paper = "paper"
+  /// The two of the iPhone, which are the board's. The system chooses between them.
+  case factoryLight = "factory-light"
+  case factoryDark = "factory-dark"
 
   public var id: String { rawValue }
 
-  public var displayName: String {
+  var palette: ThemePalette {
     switch self {
-    case .solarizedDark: GeneratedTokens.solarizedDark.label
-    case .paper: GeneratedTokens.paper.label
+    case .solarizedDark: GeneratedTokens.solarizedDark
+    case .paper: GeneratedTokens.paper
+    case .factoryLight: GeneratedTokens.factoryLight
+    case .factoryDark: GeneratedTokens.factoryDark
     }
   }
-
-  public var colorScheme: ColorScheme {
-    switch self {
-    case .solarizedDark: GeneratedTokens.solarizedDark.colorScheme
-    case .paper: GeneratedTokens.paper.colorScheme
-    }
-  }
-
-  public static func parse(_ raw: String) -> FactoryThemeID? {
-    let normalized = raw.lowercased()
-      .replacingOccurrences(of: "-", with: "")
-      .replacingOccurrences(of: "_", with: "")
-      .replacingOccurrences(of: " ", with: "")
-    switch normalized {
-    case "solarizeddark", "solarized", "dark":
-      return .solarizedDark
-    case "paper", "light":
-      return .paper
-    default:
-      return nil
-    }
-  }
+  public var displayName: String { palette.label }
+  public var colorScheme: ColorScheme { palette.colorScheme }
+  /// Such a theme must not ask for its own scheme: the app would then no longer hear when the system changes it.
+  var followsSystem: Bool { self == .factoryLight || self == .factoryDark }
 }
 
 /// Semantic meaning of a colored surface, text, or mark.
@@ -170,11 +157,7 @@ public struct FactoryTheme: Sendable, Equatable {
   public init(id: FactoryThemeID) {
     self.id = id
     self.colorScheme = id.colorScheme
-    let p: ThemePalette =
-      switch id {
-      case .solarizedDark: GeneratedTokens.solarizedDark
-      case .paper: GeneratedTokens.paper
-      }
+    let p = id.palette
     self.palette = p
 
     self.background = p.background.color
@@ -276,6 +259,8 @@ public struct FactoryTheme: Sendable, Equatable {
 
   public static let solarizedDark = FactoryTheme(id: .solarizedDark)
   public static let paper = FactoryTheme(id: .paper)
+  public static let factoryLight = FactoryTheme(id: .factoryLight)
+  public static let factoryDark = FactoryTheme(id: .factoryDark)
   public static let `default` = solarizedDark
 
   /// Emphasis / heading text color (`textStrong`).
@@ -315,18 +300,35 @@ public enum FactorySpacing {
   public static let sm: CGFloat = GeneratedTokens.Spacing.s2
   public static let md: CGFloat = GeneratedTokens.Spacing.s3
   public static let lg: CGFloat = GeneratedTokens.Spacing.s4
-  public static let card: CGFloat = GeneratedTokens.Spacing.card
+  #if os(iOS)
+    public static let card = md
+  #else
+    public static let card: CGFloat = GeneratedTokens.Spacing.card
+  #endif
   public static let xl: CGFloat = GeneratedTokens.Spacing.s6
   public static let xxl: CGFloat = GeneratedTokens.Spacing.s8
   public static let xxxl: CGFloat = GeneratedTokens.Spacing.s10
   public static let huge: CGFloat = GeneratedTokens.Spacing.s12
 }
 
+/// The iPhone shows a tone as a tinted surface, like the board. The Mac has a stripe and an outline.
+let isPhone: Bool = {
+  #if os(iOS)
+    true
+  #else
+    false
+  #endif
+}()
+
 public enum FactoryRadius {
   public static let none: CGFloat = GeneratedTokens.Radius.none
   public static let inner: CGFloat = GeneratedTokens.Radius.inner
   public static let element: CGFloat = GeneratedTokens.Radius.element
-  public static let container: CGFloat = GeneratedTokens.Radius.container
+  #if os(iOS)
+    public static let container = page
+  #else
+    public static let container: CGFloat = GeneratedTokens.Radius.container
+  #endif
   public static let page: CGFloat = GeneratedTokens.Radius.page
   public static let full: CGFloat = GeneratedTokens.Radius.full
 }
@@ -353,31 +355,26 @@ public extension EnvironmentValues {
 @MainActor
 @Observable
 public final class FactoryAppearance {
-  public var themeID: FactoryThemeID
+  /// Nil follows the system. Only a test chooses one.
+  public let themeID: FactoryThemeID?
   public var dynamicTypeSizeOverride: DynamicTypeSize?
 
   public init(
-    themeID: FactoryThemeID = .solarizedDark,
+    themeID: FactoryThemeID? = nil,
     dynamicTypeSizeOverride: DynamicTypeSize? = nil
   ) {
     self.themeID = themeID
     self.dynamicTypeSizeOverride = dynamicTypeSizeOverride
   }
 
-  public var theme: FactoryTheme {
-    switch themeID {
-    case .solarizedDark: .solarizedDark
-    case .paper: .paper
-    }
-  }
-
-  public func toggleTheme() {
-    themeID = (themeID == .solarizedDark) ? .paper : .solarizedDark
+  public func theme(in scheme: ColorScheme) -> FactoryTheme {
+    themeID.map(FactoryTheme.init) ?? (scheme == .dark ? .factoryDark : .factoryLight)
   }
 }
 
 public struct FactoryThemeRoot<Content: View>: View {
   @Environment(\.dynamicTypeSize) private var inheritedDynamicTypeSize
+  @Environment(\.colorScheme) private var colorScheme
   public let appearance: FactoryAppearance
   private let content: Content
 
@@ -392,15 +389,17 @@ public struct FactoryThemeRoot<Content: View>: View {
   public var body: some View {
     content
       .environment(\.dynamicTypeSize, appearance.dynamicTypeSizeOverride ?? inheritedDynamicTypeSize)
-      .factoryTheme(appearance.theme)
+      .factoryTheme(appearance.theme(in: colorScheme))
+      .preferredColorScheme(appearance.themeID?.colorScheme)
   }
 }
 
 public extension View {
   func factoryTheme(_ theme: FactoryTheme) -> some View {
     environment(\.factoryTheme, theme)
-      .preferredColorScheme(theme.colorScheme)
-      .tint(theme.accent)
+      .preferredColorScheme(theme.id.followsSystem ? nil : theme.colorScheme)
+      // The accent of these two is made for white text on it, and is too dark for words on a dark page.
+      .tint(theme.id.followsSystem ? theme.link : theme.accent)
       .foregroundStyle(theme.text)
   }
 

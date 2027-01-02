@@ -39,7 +39,7 @@ node scripts/apple-generate.ts <folder of this repository>
 
 It writes all of them and the commit. Run the tests, and open a pull request with the result. A call that the apps don't make yet is first added to the lists at the top of the engine's `scripts/apple-wire.ts`.
 
-`tokens.json` holds the colours and sizes, and belongs to the apps. After a change, `python3 scripts/generate-tokens.py` writes `GeneratedTokens.swift`. The engine's web board has a file of its own with the same values: change both.
+`tokens.json` holds the colours and sizes, and belongs to the apps. After a change, `python3 scripts/generate-tokens.py` writes `GeneratedTokens.swift`. The iPhone has the colours of the web board, light or dark as the phone is set, and its font, Inter, in `Phone/Inter.ttf`. The board has a file of its own with the same values: change both. The Mac app keeps its two themes.
 
 ## Build a screen
 
@@ -60,7 +60,7 @@ It writes all of them and the commit. Run the tests, and open a pull request wit
 
 An approval from before a new start of the app is known by its note. After the owner's OK the desk keeps the way to it, until a card says that it can't be taken back. When the app ends after that OK, this way is lost, and only the terminal can take it back.
 
-Text from outside (a review, a line of a change) is shown as plain text: `Text(verbatim:)`. A title is shown only by `OutsideTitleView`, in quotation marks and with its source, so that it can't pass for a statement of the factory. The page of a ticket may lead only to `desk.link(to: ticket)`. A "Try again" calls `desk.refresh()`: a refused queue hides the board, too, and is then asked as well.
+Text from outside (a review, a line of a change) is shown as plain text: `Text(verbatim:)`. A title is shown only by `OutsideTitleView`, in quotation marks and with its source, which a list of tickets leaves to VoiceOver, so that it can't pass for a statement of the factory. The page of a ticket may lead only to `desk.link(to: ticket)`. A "Try again" calls `desk.refresh()`: a refused queue hides the board, too, and is then asked as well.
 
 ## Run
 
@@ -92,7 +92,7 @@ swift build --package-path FactoryKit -c release --build-tests -Xswiftc -enable-
 xcodebuild test -project Factory.xcodeproj -scheme FactoryPhone -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-`Mac/Tests/ScreenChecks.swift` and `PhoneUITests/PhoneScreenChecks.swift` check the main screens of both apps: that what belongs there is there, has a name, is large enough to click or touch, can be read and isn't cut off. Add a new main screen to both lists. `swift test --package-path Mac --scratch-path .build/Mac` runs the first. Keep the scratch path: the app takes in all that lies in `Mac`, so what is built there breaks its build. With `CHECK_PICTURES=<folder>` it also keeps what it saw. Each test has a time limit. On the phone each audit of the system has one of a minute, too, and its time stands in the log; after a stall the app starts again and the audit runs once more. The third line runs the second with the other tests of the phone, and `check/iphone-check.py app` runs it alone on a simulator that it makes and deletes.
+`Mac/Tests/ScreenChecks.swift` and `PhoneUITests/PhoneScreenChecks.swift` check the main screens of both apps: that what belongs there is there, has a name, is large enough to click or touch, can be read and isn't cut off. Add a new main screen to both lists. `swift test --package-path Mac --scratch-path .build/Mac` runs the first. Keep the scratch path: the app takes in all that lies in `Mac`, so what is built there breaks its build. With `CHECK_PICTURES=<folder>` it also keeps what it saw. Each test has a time limit. On the phone each audit of the system has one of a minute, too, and its time stands in the log; after a stall the app starts again and the audit runs once more. The third line runs the second with the other tests of the phone, and `check/iphone-check.py app` runs it alone on a simulator that it makes and deletes. CI keeps its pictures of each screen, in both looks, for a week as `phone-pictures`.
 
 The second line only builds: a release has no made-up factory, and the tests have to do without it there. No test takes the mouse or the keyboard, reads a login or leaves this machine. With `FACTORY_TEST_API=<address>` the HTTP source is also read against a development API that runs there. With `FACTORY_TEST_ROOT=<checkout of the engine>`, its packages installed, the tests start that API themselves and send commands: a lost reply, a confirmation that is over, two devices at once.
 
