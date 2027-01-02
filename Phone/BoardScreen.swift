@@ -211,11 +211,17 @@ struct TicketDetailView: View {
     let startedItem = board.state.value?.openWork.first { $0.ticket == ticketKey }
     PhoneScroll {
       StaleBanner(state: queue.state, isAsking: queue.isAsking) { await queue.refresh() }
-      if queue.state.isFresh { StaleBanner(state: board.state, isAsking: board.isAsking) { await desk.refresh() } }
+      if queue.state.isFresh {
+        StaleBanner(state: board.state, isAsking: board.isAsking) { await desk.refresh() }
+        // The factory can answer at once with what the tracker said a while ago.
+        ForEach(model.projection.notices.filter { ["tracker-failure", "answer-old"].contains($0.id) }) {
+          FactoryBanner(tone: $0.tone, title: $0.title, message: $0.message)
+        }
+      }
 
       if let ticket {
         let card = model.projection.ticket(ticket.key)
-        let isFresh = queue.state.isFresh && board.state.isFresh
+        let isFresh = model.projection.isCurrent && queue.state.isFresh && board.state.isFresh
         TicketHeader(
           project: board.state.value?.project,
           state: card?.queueState ?? (startedItem != nil || ticket.isStarted ? TicketState("Started", .active) : nil),
@@ -273,8 +279,8 @@ struct TicketDetailView: View {
         CommandDock(controller: command)
         if startedItem == nil, desk.offers(.ticket(ticketKey)).contains(.start) {
           PhoneDock(note: nil, tone: .neutral) {
-            Button("Start \(ticketKey.rawValue)…") { desk.confirm(.command(.start), about: .ticket(ticketKey)) }
-              .buttonStyle(PhoneButtonStyle(.primary))
+            Button("Start…") { desk.confirm(.command(.start), about: .ticket(ticketKey)) }
+              .buttonStyle(PhoneButtonStyle(.primary)).accessibilityLabel("Start \(ticketKey.rawValue)…")
           }
         }
       }

@@ -9,7 +9,7 @@ extension ItemStatus {
     _ facts: ItemFacts, openApprovals: Int?, askedAt: Date? = nil, at now: Date, clock: (Date) -> String = Clock.short
   ) {
     let (name, attention, values) = Self.situation(facts, openApprovals: openApprovals, at: now, clock: clock)
-    let sentence = Words.sentences[name] ?? Words.Sentence(now: name, next: "")
+    let sentence = Words.sentences[name] ?? Self.own[name] ?? Words.Sentence(now: name, next: "")
     let filled = values.merging(["nobody": openApprovals == 0 ? Words.nobody : ""]) { value, _ in value }
     self.init(
       attention: attention,
@@ -20,6 +20,12 @@ extension ItemStatus {
     )
   }
 
+  /// The terminal has no words for this yet. They are those of the web board.
+  private static let own = [
+    "mainRepair": Words.Sentence(
+      now: "A check failed on the target branch after the merge.",
+      next: "the factory waits for the repair to merge and pass its checks.")
+  ]
   /// Where the terminal names a word that it doesn't know. That tells the owner nothing.
   private static let unnamed = [": {value}", " Reason: {reason}."]
 
@@ -111,6 +117,7 @@ extension ItemStatus {
         }
       return ("checks.\(missing)\(until)", .waiting, values)
     case .known(.codeHost): return ("codeHost\(until)", .waiting, values)
+    case .known(.mainRepair): return ("mainRepair", .waiting, [:])
     case .other(let kind): return ("otherWait", .unknown, ["value": kind])
     // The stopped run says it, with what can be done.
     case .known(.resume), nil: break

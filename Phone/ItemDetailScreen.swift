@@ -35,7 +35,8 @@ struct ItemDetailScreen: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: 0) {
-        CommandDock(controller: command); actions
+        CommandDock(controller: command)
+        if let sentDecision { CommandDock(controller: sentDecision) } else { actions }
       }
     }
     .refreshable { await refresh() }
@@ -132,6 +133,16 @@ struct ItemDetailScreen: View {
         Text("Refresh first before taking action on old data.").factoryFont(.detail).foregroundStyle(theme.text(.attention))
       }
     }
+  }
+
+  /// A decision on a request of this item whose end nobody has read yet.
+  private var sentDecision: CommandController? {
+    desk.outstanding.lazy.compactMap { subject -> CommandController? in
+      guard case .approval(let id) = subject, let approval = desk.approval(id), approval.listed?.item == itemID,
+        approval.command.state != .ready
+      else { return nil }
+      return approval.command
+    }.first
   }
 
   /// What can be done now. While something sent is not settled, its result stands there alone.

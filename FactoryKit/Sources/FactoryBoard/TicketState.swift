@@ -25,6 +25,7 @@ extension WorkItem {
     if let request = approvals.first { return request.critical.request }
     if isStopped { return .init("Stopped", .attention) }
     let attention = status.attention, wait = record.facts.waitsFor
+    if attention == .waiting, wait?.kind == .known(.mainRepair) { return .init("Check failed", .danger) }
     if [.waiting, .stuck].contains(attention), wait?.kind == .known(.checks),
       let reason = wait?.reason, reason.hasPrefix("ci_failed") || reason.hasPrefix("ci_return")
     {
