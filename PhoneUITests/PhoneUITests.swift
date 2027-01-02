@@ -90,7 +90,7 @@ nonisolated final class PhoneUITests: XCTestCase {
           forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)),
           withVelocity: .default, thenHoldForDuration: 0.3)
     }
-    tapWhatIsFree(of: work, below: app.navigationBars["Decision"], above: app.staticTexts["Done"].firstMatch, in: app)
+    tapWhatIsFree(of: work, below: app.navigationBars["Approval"], above: app.staticTexts["Done"].firstMatch, in: app)
     tap(menu)
     tap(entry)
     XCTAssertTrue(result.waitForExistence(timeout: 10))

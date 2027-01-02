@@ -77,12 +77,13 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(
       name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [],
       ready: "Critical approval",
-      texts: ["Critical approval", secondFactor, "Read this first"], controls: ["Go to decision", "View ticket"]),
+      texts: ["Critical approval", secondFactor, "Know this before you decide"], controls: ["Go to decision", "View ticket"]),
     Screen(
       name: "decision", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: ["Go to decision"],
       ready: "Your decision",
       texts: [
-        "Critical approval", secondFactor, "Read this first", "What approving would do", "Checks", "The change", "Your decision",
+        "Critical approval", secondFactor, "Know this before you decide", "What you approve", "Checks", "The change",
+        "Your decision",
       ],
       controls: ["View ticket", "Read the change", "Approve…", "Reject…", "Leave for now"]),
     Screen(
@@ -102,7 +103,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(
       name: "approval", arguments: ["-scenario", "code", "-open", "approval:approval-41"], taps: ["Go to decision", "Approve…"],
       ready: "confirmation-line",
-      texts: ["Confirm approval", secondFactor, "Read this first", "confirmation-line", "Request digest"],
+      texts: ["Confirm approval", secondFactor, "Know this before you decide", "confirmation-line", "Request digest"],
       controls: ["Go back", "Read on"]),
     // The same confirmation, read to its end. Only then it asks for the code.
     Screen(

@@ -107,7 +107,7 @@ struct ApprovalScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) { dock(presentation, proxy: proxy) }
     }
     .fullScreenCover(isPresented: $isReadingChange) { changeReader }
-    .navigationTitle("Decision").navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
+    .navigationTitle("Approval").navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
     .task(id: phase == .background) {
       guard phase != .background else { return }
       async let a: Void = approval.run(); async let d: Void = detail?.run() ?? (); _ = await (a, d)
@@ -213,7 +213,7 @@ struct ApprovalScreen: View {
     // A request can have thousands of lines, so none is looked for in a list.
     let checks = Set(card.checks)
     let steps = card.finalLines.filter { !$0.isWarning && !checks.contains($0) }, isStep = Set(steps)
-    SectionHeading(title: "What approving would do")
+    SectionHeading(title: "What you approve")
     FactoryCard {
       if card.isUntrusted {
         Text("Parts of this come from the ticket and the agent. They stand in quotes.").factoryFont(.caption).foregroundStyle(

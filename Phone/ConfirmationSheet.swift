@@ -192,7 +192,8 @@ struct WarningsCard: View {
   var body: some View {
     if lines.contains(where: { !$0.text.isEmpty }) {
       FactoryCard(tone: .danger, padding: FactorySpacing.lg) {
-        Text("Read this first").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(.isHeader)
+        Text("Know this before you decide").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(
+          .isHeader)
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
           Text(verbatim: line.text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(
             horizontal: false, vertical: true)
