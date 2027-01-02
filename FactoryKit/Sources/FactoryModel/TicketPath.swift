@@ -75,7 +75,8 @@ extension WorkItem {
     let here = stages?.firstIndex { $0.id == facts.stage }
     guard let stages, facts.stage == nil || here != nil else {
       guard let stage = facts.stage, !isFinished else { return nil }
-      return .init(parts: [.init(name: "Step “\(stage)”", state: present)], isAgain: false, isPartial: true)
+      let name = stage == "validate" ? "Validation" : "Step “\(stage)”"
+      return .init(parts: [.init(name: name, state: present)], isAgain: false, isPartial: true)
     }
     // The numbers of the stages go on over all passes, from 1.
     let pass = facts.stagePass

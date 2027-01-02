@@ -28,7 +28,7 @@
             ], []
           )
         case .board:
-          (["library-map", "No ready ticket can be started now*"], ["LIB-34, Ticket title*", "LIB-41, Ticket title*"])
+          (["library-map"], ["LIB-34, Ticket title*", "LIB-41, Ticket title*"])
         case .item:
           (
             [

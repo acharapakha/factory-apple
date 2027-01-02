@@ -135,8 +135,8 @@ struct ConfirmationSheet: View {
       if let text = active.text {
         VStack(alignment: .leading, spacing: FactorySpacing.lg) {
           TicketTextView(text, changes: active.changes)
-          Text("The factory accepts this ticket and begins work as soon as a run slot is free.").factoryFont(.body)
-            .fixedSize(horizontal: false, vertical: true)
+          Text("The factory accepts this ticket if it has room for another, and begins work as soon as a run slot is free.")
+            .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
         }
         .factoryRead(reading)
       }
@@ -183,7 +183,7 @@ struct ConfirmationSheet: View {
     VStack(alignment: .leading, spacing: FactorySpacing.lg) {
       WarningsCard(lines: lines.filter(\.isWarning))
       ForEach(Array(lines.filter { !$0.isWarning }.enumerated()), id: \.offset) { _, line in
-        Text(verbatim: line.text.withShortCommits).factoryFont(.body).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: line.sentence.withShortCommits).factoryFont(.body).fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("confirmation-line")
       }
       Text(ApprovalPresentation.approvalIsFinal(canTakeBack: canTakeBack)).factoryFont(.bodyStrong).foregroundStyle(theme.heading)
@@ -203,7 +203,7 @@ struct WarningsCard: View {
         Text("Know this before you decide").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(
           .isHeader)
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-          Text(verbatim: line.text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(
+          Text(verbatim: line.sentence).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(
             horizontal: false, vertical: true)
         }
       }

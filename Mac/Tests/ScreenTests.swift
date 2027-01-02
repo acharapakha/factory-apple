@@ -730,7 +730,7 @@
     @Test func escapeLeavesAPageOnWhichNothingCanBeSent() async throws {
       let desk = await made(TestSource(.everyday))
       await desk.queue.refresh()
-      for place in [Desk.Place.item("item-30"), .ticket("LIB-51"), .ticket("LIB-45")] {
+      for place in [Desk.Place.item("item-30"), .ticket("LIB-48"), .ticket("LIB-45")] {
         desk.open(place)
         #expect(desk.answer(place) == nil)
         let keys = try await Keys(desk, Self.largest, size: Self.smallest)

@@ -78,6 +78,7 @@ struct TicketStateTests {
   @Test func anUnknownKindOfWorkPromisesNothing() throws {
     let path = try #require(try Self.item(Self.facts(.running, "polish", phase: .inTurn, type: "something_new")).path)
     #expect(path.isPartial && path.parts.map(\.name) == ["Step “polish”"])
+    #expect(try Self.item(Self.facts(.running, "validate", phase: .inTurn, type: nil)).path?.here?.name == "Validation")
     #expect(try Self.item(Self.facts(.running, nil, phase: .inTurn, type: nil)).path == nil)
     #expect(path.line(isFresh: false) == "Step “polish”: was at work, what follows is unknown")
   }

@@ -355,14 +355,8 @@
         ),
 
         (
-          "startUsesLiveQueueBlocksOnOpenWorkAndClosesObsoleteSheet",
+          "startUsesLiveQueueAndClosesObsoleteSheet",
           {
-            let openSrc = RecordingSource(.everyday)
-            let open = FactoryDesk(openSrc)
-            await open.board.refresh(); await open.queue.refresh()
-            let holdText = try expectSome(open.startHold(of: "LIB-51")?.text, "open work hold")
-            try expect(holdText.contains("LIB-42") || holdText.contains("not closed yet"), "names blocking open work")
-
             let src = RecordingSource(.nothingOpen)
             let desk = FactoryDesk(src)
             let board = desk.board, queue = desk.queue
@@ -400,7 +394,7 @@
             await queue.refresh()
             try expect(desk.startHold(of: "LIB-51") == .notListed, "missing ticket is notListed")
 
-            // 4. Restore clean queue and start LIB-51 -> done and creates open work blocking next ticket.
+            // 4. Restore clean queue and start LIB-51 -> done, and it can't be started twice.
             src.queueOverride = nil
             await queue.refresh()
             let start = try await confirm(desk, .start, subject)
@@ -409,7 +403,7 @@
               src.sent.last?.action == .start(ticket.key, seen: ticket, revision: start.text?.revision) && start.text != nil,
               "exactly what was read is sent")
             try expect(board.state.value?.openWork.contains { $0.ticket == "LIB-51" } == true, "board has started LIB-51")
-            try expect(desk.startHold(of: "LIB-52") != nil, "second start blocked by new open item")
+            try expect(desk.startHold(of: "LIB-51") != nil, "no second start of the same ticket")
           }
         ),
 

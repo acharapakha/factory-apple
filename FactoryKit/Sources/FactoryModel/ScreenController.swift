@@ -53,6 +53,8 @@ public final class ScreenController<Value: Sendable> {
   public private(set) var isAsking = false
   /// The time of the last question that got an answer. It stays when the answer itself is taken away.
   private(set) var lastAnswered: Date?
+  /// The first question since then that got none. Nil after an answer, also a refusal.
+  public private(set) var silentSince: Date?
 
   @ObservationIgnored private let read: @Sendable () async throws(SourceProblem) -> Value
   @ObservationIgnored private let changes: @Sendable () -> AsyncStream<Void>
@@ -112,15 +114,18 @@ public final class ScreenController<Value: Sendable> {
         guard !Task.isCancelled else { return }
         answer.apply(.answered(value, at: at))
         lastAnswered = at
+        silentSince = nil
         boardReads?.answered(ObjectIdentifier(Value.self))
         // An answer can take so long that it is old when it comes.
         look()
       } catch {
         guard !Task.isCancelled else { return }
         if isProjectRead, let boardReads, error == .signedOut || error == .gone {
+          silentSince = nil
           boardReads.refuse(ObjectIdentifier(Value.self), error)
           return
         }
+        silentSince = silentSince ?? at
         answer.apply(.problem(error))
       }
       isAsking = false

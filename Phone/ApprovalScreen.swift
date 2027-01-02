@@ -230,7 +230,7 @@ struct ApprovalScreen: View {
       let lines = card.otherLines.filter { !checks.contains($0) }, shown = Set(lines)
       let all = lines + steps.filter { !shown.contains($0) }
       let rows = ForEach(Array(all.enumerated()), id: \.offset) { _, line in
-        Text(verbatim: isStep.contains(line) ? line.text.withShortCommits : line.text).factoryFont(.detail)
+        Text(verbatim: isStep.contains(line) ? line.sentence.withShortCommits : line.sentence).factoryFont(.detail)
           .foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
       }
       // Few of them are all there at once, also those out of sight.

@@ -126,7 +126,7 @@ public struct BoardProjection: Equatable, Sendable {
     .init(
       projectName: nil, trackerName: Tracker.name(of: nil), phase: phase, isCurrent: false, isComplete: false,
       backlogCount: 0, isBacklogComplete: true, notices: [], columns: emptyColumns, cardsByID: [:], edges: [],
-      inProgressCount: nil, startHold: nil)
+      inProgressCount: nil)
   }
 
   public static func accessRefusal<A, B>(board: ScreenState<A>, queue: ScreenState<B>) -> SourceProblem? {
@@ -148,8 +148,6 @@ public struct BoardProjection: Equatable, Sendable {
   public let edges: [BoardEdge]
   /// Started tickets of the tracker, also those under Needs you. Nil when they are unknown.
   public let inProgressCount: Int?
-  /// Why none of the ready tickets can be started now.
-  public let startHold: String?
 
   /// The one way to count: the cards of the column. The summary shows the same numbers.
   public func countText(for column: BoardColumn) -> String {
@@ -345,8 +343,6 @@ public struct BoardProjection: Equatable, Sendable {
       }
     }
 
-    let openWork = board?.openWork ?? []
-    let isHeld = isCurrent && !openWork.isEmpty && !columns[BoardColumn.ready.rawValue].isEmpty
     let (backlogCount, isBacklogComplete) = (answer?.backlogCount ?? 0, answer?.isBacklogComplete ?? true)
     let phase = resolvePhase(
       boardState: boardState, queueState: queueState, effectiveSource: effectiveSource, tracker: tracker,
@@ -357,8 +353,7 @@ public struct BoardProjection: Equatable, Sendable {
       projectName: board?.project, trackerName: tracker, phase: phase, isCurrent: isCurrent,
       isComplete: answer?.isComplete ?? false, backlogCount: backlogCount, isBacklogComplete: isBacklogComplete,
       notices: notices, columns: columns, cardsByID: cardsByID, edges: edges,
-      inProgressCount: answer == nil ? nil : started.count,
-      startHold: isHeld ? StartHold.openWork(openWork).text : nil
+      inProgressCount: answer == nil ? nil : started.count
     )
   }
 

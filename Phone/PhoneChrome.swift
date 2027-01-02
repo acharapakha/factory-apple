@@ -120,12 +120,16 @@ struct CommandDock: View {
 
 struct PhoneScroll<Content: View>: View {
   @Environment(\.factoryTheme) private var theme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ViewBuilder let content: Content
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: FactorySpacing.lg) { content }
         .padding(FactorySpacing.lg).frame(maxWidth: .infinity, alignment: .leading)
     }.scrollDismissesKeyboard(.interactively).background(theme.background.ignoresSafeArea())
+      // Large words are too big for the blur of the bar: they showed through its title.
+      .toolbarBackground(theme.background, for: .navigationBar)
+      .toolbarBackgroundVisibility(dynamicTypeSize.isAccessibilitySize ? .visible : .automatic, for: .navigationBar)
   }
 }
 

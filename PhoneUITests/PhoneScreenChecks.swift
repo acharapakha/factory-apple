@@ -193,7 +193,17 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     // An answer is old only after a while.
     let patience: TimeInterval = screen.name == "old-answer" ? 60 : 10
     XCTAssertTrue(ready.exists || ready.waitForExistence(timeout: patience), "\(screen.name): no \(screen.ready)")
-    let shot = app.screenshot(), picture = XCTAttachment(screenshot: shot)
+    // What a launch opens slides in, and its texts are there before it has come to rest.
+    var shot = app.screenshot()
+    if screen.arguments.contains("-open") {
+      for _ in 0..<10 {
+        let before = shot.pngRepresentation
+        _ = ready.waitForNonExistence(timeout: 0.3)
+        shot = app.screenshot()
+        if shot.pngRepresentation == before { break }
+      }
+    }
+    let picture = XCTAttachment(screenshot: shot)
     let name = "\(screen.name)-\(look)-\(isLargest ? "largest" : "normal")"
     picture.name = name
     picture.lifetime = .deleteOnSuccess

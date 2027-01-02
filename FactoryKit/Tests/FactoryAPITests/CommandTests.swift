@@ -324,7 +324,7 @@ extension LocalServer {
   let desk = Desk()
   let server = try await desk.serve()
   let refusals: [(code: String, reason: String?, Refusal, says: String)] = [
-    ("invalid_request", "open_item", .other(code: "open_item"), "Another ticket of this project is still at work"),
+    ("invalid_request", "open_item:item-1", .other(code: "open_item:item-1"), "no room for another ticket"),
     ("invalid_request", "work_type_mismatch:item-1", .other(code: "work_type_mismatch:item-1"), "another work type"),
     ("unroutable", nil, .other(code: "unroutable"), "no eligible route"),
     ("stale_revision", "ticket_changed", .notAsShown, "changed since it was shown"),

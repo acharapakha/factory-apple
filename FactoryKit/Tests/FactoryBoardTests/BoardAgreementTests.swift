@@ -276,7 +276,6 @@ struct BoardAgreementTests {
         let critical = try #require(p.cardsByID["LIB-41"])
         #expect(critical.stateWord == "Critical" && critical.tone == .danger && critical.kind == .approval(b.approvals[0]))
         #expect(p.cardsByID["LIB-42"]?.stateWord == "Needs you" && p.cardsByID["LIB-42"]?.kind == .approval(b.approvals[1]))
-        #expect((p.startHold != nil) == state.isFresh)
       }
     }
   #endif

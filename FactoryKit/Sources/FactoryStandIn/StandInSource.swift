@@ -225,11 +225,9 @@
         }
         let board = Board(
           project: "library-map", asOf: now(), records: records, hasOlder: false, approvals: nil, knowsAllApprovals: false)
-        switch board.hold(on: ticket) {
-        case nil: return nil
-        case .openWork: return .other(code: "open_item")
-        default: return .notAllowed
-        }
+        if board.hold(on: ticket) != nil { return .notAllowed }
+        // This one takes one ticket at a time. The app can't know it before it asks.
+        return board.openWork.isEmpty ? nil : .other(code: "open_item")
       case .resume(let id, let seen), .cancel(let id, let seen, _):
         let item = records.first { $0.id == id }
         if seen == nil || item?.version != seen { return .notAsShown }

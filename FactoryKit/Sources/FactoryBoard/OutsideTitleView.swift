@@ -17,7 +17,7 @@ public struct OutsideTitleView: View {
   /// stands under its key, `showsSource` can be off: VoiceOver still says it.
   public init(
     _ title: OutsideTitle?, _ style: FactoryTypeStyle, isHeading: Bool = false, lines: Int? = nil,
-    otherwise: String = "No title", showsSource: Bool = true
+    otherwise: String = "Untitled ticket", showsSource: Bool = true
   ) {
     (self.title, self.style, self.isHeading, self.lines, self.otherwise) = (title, style, isHeading, lines, otherwise)
     self.showsSource = showsSource

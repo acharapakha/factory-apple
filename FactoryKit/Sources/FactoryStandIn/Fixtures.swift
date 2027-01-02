@@ -126,6 +126,8 @@
         "Checks now: passed.",
       ]
       if isCritical {
+        // The factory's whole sentence. The other request stays short enough for one screen.
+        would[would.count - 2] += " No check may fail or still be running. Others may be skipped or neutral."
         would.insert("MAKE A CRITICAL CHANGE. Fixed rules say so:", at: 0)
         would.insert("  It changes how somebody signs in.", at: 1)
         would.append("The change adds a package that the project did not use before: \"totp-check\"")
