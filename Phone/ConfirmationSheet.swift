@@ -135,8 +135,8 @@ struct ConfirmationSheet: View {
       if let text = active.text {
         VStack(alignment: .leading, spacing: FactorySpacing.lg) {
           TicketTextView(text, changes: active.changes)
-          Text("The factory accepts this ticket and begins work as soon as a run slot is free.").factoryFont(.body)
-            .fixedSize(horizontal: false, vertical: true)
+          Text("The factory accepts this ticket if it has room for another, and begins work as soon as a run slot is free.")
+            .factoryFont(.body).fixedSize(horizontal: false, vertical: true)
         }
         .factoryRead(reading)
       }

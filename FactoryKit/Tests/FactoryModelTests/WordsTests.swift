@@ -195,7 +195,7 @@ private struct Cases: Decodable {
   #expect(card.lines.map(\.text) == would && card.lines.map(\.isWarning) == [false, false, false, false, false, true])
   #expect(
     card.lines.map(\.sentence) == [
-      "This is a critical change. Fixed rules say so:", would[1], "If you approve:",
+      "This is a critical change. Fixed rules say so:", would[1], "If you approve, this happens:",
       "The factory pushes this change and merges it. First comes what the change says about itself, then what would be done.",
       would[4], would[5],
     ])

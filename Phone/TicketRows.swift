@@ -26,7 +26,7 @@ enum Decision: Identifiable {
   var title: OutsideTitle? {
     switch self {
     case .approval(let request, let item):
-      (item?.approvals.count == 1 ? item?.outsideTitle : nil) ?? request.outsideTitle
+      if let item, item.approvals.count == 1 { item.outsideTitle } else { request.outsideTitle }
     case .item(let item): item.outsideTitle
     }
   }

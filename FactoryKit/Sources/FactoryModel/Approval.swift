@@ -82,9 +82,10 @@ public struct ApprovalCard: Identifiable, Hashable, Sendable {
       (/PUBLISH THE TICKET'S CODE OR ADDRESS\./, "This publishes the ticket's code or address."),
       (/MERGE A PUBLISHED CHANGE THAT NAMES ITS TICKET\./, "This merges a published change that names its ticket."),
       (
-        /If that must not happen, reject this change\. It would also:$/, "If that must not happen, reject this change. Otherwise:"
+        /If that must not happen, reject this change\. It would also:$/,
+        "If that must not happen, reject this change. If you approve, this happens too:"
       ),
-      (/(?:It would also|Specifically, it would):$/, "If you approve:"),
+      (/(?:It would also|Specifically, it would):$/, "If you approve, this happens:"),
       (
         /push a change and merge it\. First what the change says about itself, then what would be done\.$/,
         "The factory pushes this change and merges it. First comes what the change says about itself, then what would be done."
