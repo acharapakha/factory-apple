@@ -107,6 +107,11 @@ struct ItemDetailScreen: View {
       }
     }
 
+    if let ticket = desk.ticket(item.ticket), let url = desk.link(to: ticket) {
+      Link(destination: url) { Label("Open \(ticket.key.rawValue) in tracker", systemImage: "arrow.up.right.square") }
+        .buttonStyle(PhoneButtonStyle(.secondary))
+    }
+
     if let value = detail.state.value { usageSection(value.usage) }
   }
 
