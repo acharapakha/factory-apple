@@ -26,13 +26,18 @@ import Observation
     if queues.allObjects.isEmpty { refused.removeValue(forKey: ObjectIdentifier(TicketQueue.self)) }
   }
 
-  fileprivate func refuse(_ read: ObjectIdentifier, _ problem: SourceProblem) {
-    refused[read] = problem
-    losses += 1
+  /// All that the screens of this project have read goes, and so do the questions still in flight.
+  func invalidateAll() {
     for board in boards.allObjects { board.invalidate() }
     for queue in queues.allObjects { queue.invalidate() }
     for card in cards.allObjects { card.invalidate() }
     for detail in details.allObjects { detail.invalidate() }
+  }
+
+  fileprivate func refuse(_ read: ObjectIdentifier, _ problem: SourceProblem) {
+    refused[read] = problem
+    losses += 1
+    invalidateAll()
     for desk in desks.allObjects { desk.accessWasLost(problem) }
   }
 }

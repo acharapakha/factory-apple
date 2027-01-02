@@ -163,7 +163,8 @@ public final class FactorySession {
       if stepping == nil {
         let mine = UUID()
         stepping = mine
-        await Task { await step() }.value
+        // The app can leave before the task begins, and then this step is no more.
+        await Task { if stepping == mine { await step() } }.value
         if stepping == mine { stepping = nil }
       }
       try? await Task.sleep(for: every)
@@ -303,8 +304,9 @@ public final class FactorySession {
   package func goToBackground() {
     guard let memory else { return }
     stepping = nil
-    // A request that is on its way holds on to the desk until it is answered.
+    // A request that is on its way holds on to the desk or the page with the projects until it is answered.
     desk?.drop()
+    projects?.drop()
     switch state {
     case .signedOut, .leaving: break
     default: leave(.opening, cutsOff: false)
@@ -429,8 +431,8 @@ public final class FactorySession {
   /// that is done.
   private func removeEarlier() async -> Bool {
     guard memory != nil, !hasRemovedEarlier else { return true }
-    do { try await aside { [folder] in try SavedCommands.removeFolder(folder) } } catch { return false }
     settings.removeObject(forKey: Self.projectKey)
+    do { try await aside { [folder] in try SavedCommands.removeFolder(folder) } } catch { return false }
     hasRemovedEarlier = true
     return true
   }
@@ -454,15 +456,16 @@ public final class FactorySession {
   }
 
   private func open() async {
+    // Before the files of an earlier version: a sign-out removes the login also while they can't be removed.
+    if isLeaving {
+      _ = await signOut()
+      return
+    }
     let before = turn
     let isClean = await removeEarlier()
     // The app can have left meanwhile, and then nothing is asked before it returns.
     guard turn == before else { return }
     guard isClean else { return state = .waiting(.loginUnavailable) }
-    if isLeaving {
-      _ = await signOut()
-      return
-    }
     leave(state)
     let mine = turn
     guard let address = Self.address(address) else { return state = .signedOut(nil) }

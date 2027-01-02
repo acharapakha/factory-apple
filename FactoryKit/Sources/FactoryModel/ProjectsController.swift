@@ -111,6 +111,12 @@ public final class ProjectsController {
     list = ScreenController(changes: source.changes, now: now) { () throws(SourceProblem) in try await source.projects() }
   }
 
+  /// The phone has left: the list and the form go at once, also while a request that is on its way still holds this.
+  package func drop() {
+    list.invalidate()
+    (form, addition, control, unanswered) = (ProjectForm(), .none, .none, [])
+  }
+
   /// False for an older factory. The page then says so and asks nothing.
   public var isOffered: Bool { source.isOffered }
   /// Whether a request can be sent now: the list is current, and the factory takes requests.
