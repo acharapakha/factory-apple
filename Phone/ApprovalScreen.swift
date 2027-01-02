@@ -193,7 +193,7 @@ struct ApprovalScreen: View {
     let chip = ApprovalPresentation.cardChip(card, approval: approval)
     let shown = board.state.value, item = shown?.item(approval.listed?.item)
     TicketHeader(
-      project: [shown?.project, item?.ticket.rawValue].compactMap(\.self).joined(separator: " · "),
+      project: shown.map { [$0.project, item?.ticket.rawValue].compactMap(\.self).joined(separator: " · ") },
       state: TicketState(chip.title, chip.tone), title: approval.outsideTitle, otherwise: desk.name(of: subject),
       isFresh: approval.card.state.isFresh)
     if let summary = approval.listed {
