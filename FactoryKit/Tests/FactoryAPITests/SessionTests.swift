@@ -1704,7 +1704,7 @@ private final class EndingLogins: LoginStore {
   #expect(try await source(session)?.unsettled() == [])
 }
 
-/// Why: a sign-out is a way past the page that says the files can't be removed, and they must not stay for good.
+/// Why: a sign-out is a way past the page that says the files can't be removed. It must not say that all is gone.
 @MainActor @Test func aPhoneEntersNothingWhileEarlierFilesStay() async throws {
   let server = try await Gate().serve()
   let device = try Device(isPhone: true)
@@ -1717,9 +1717,9 @@ private final class EndingLogins: LoginStore {
   defer { try? allow(0o700) }
 
   let session = await device.start()
-  #expect(await session.signOut())
+  #expect(await !session.signOut())
   await session.signIn(address: server.address.absoluteString, login: "made-up-1")
-  if case .signedOut(.source(.loginUnavailable)) = session.state {} else { Issue.record("\(session.state)") }
+  if case .leaving(failed: true) = session.state {} else { Issue.record("\(session.state)") }
   try allow(0o700)
   await session.signIn(address: server.address.absoluteString, login: "made-up-1")
   #expect(desk(session) != nil && device.notes.isEmpty)

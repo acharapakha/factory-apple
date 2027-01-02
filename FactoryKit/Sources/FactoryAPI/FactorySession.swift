@@ -103,7 +103,8 @@ public final class FactorySession {
   @ObservationIgnored private var desk: FactoryDesk?
   /// The owner knows of the unclear notes.
   @ObservationIgnored private var passedUnclear = false
-  @ObservationIgnored private var isStepping = false
+  /// The step of `run` that is under way. Going to the background gives it up, so that the return doesn't wait for it.
+  @ObservationIgnored private var stepping: UUID?
   /// The last of the steps that read or change what is stored.
   @ObservationIgnored private var last: Task<Void, Never>?
   /// Each step ends the ones before it, so that a late answer changes nothing.
@@ -159,10 +160,11 @@ public final class FactorySession {
   /// window starts it with `.task`; together they ask no more than one. A window that closes interrupts no question.
   public func run() async {
     while !Task.isCancelled {
-      if !isStepping {
-        isStepping = true
+      if stepping == nil {
+        let mine = UUID()
+        stepping = mine
         await Task { await step() }.value
-        isStepping = false
+        if stepping == mine { stepping = nil }
       }
       try? await Task.sleep(for: every)
     }
@@ -195,10 +197,6 @@ public final class FactorySession {
     }
     guard turn == mine else { return }
     guard isGone else { return leave(.leaving(failed: true)) }
-    // Also here: a sign-out can have come before they could be removed.
-    let isClean = await removeEarlier()
-    guard turn == mine else { return }
-    guard isClean else { return state = .signedOut(.source(.loginUnavailable)) }
     let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let address = Self.address(text), let new = connect(address, login) else {
       return state = .signedOut(.address)
@@ -304,6 +302,7 @@ public final class FactorySession {
   /// The chosen project stays, so that the owner is not asked at each return. A request that is on its way still gets there.
   package func goToBackground() {
     guard let memory else { return }
+    stepping = nil
     // A request that is on its way holds on to the desk until it is answered.
     desk?.drop()
     switch state {
@@ -391,6 +390,10 @@ public final class FactorySession {
       if let address = Self.address(address) { try await forget(address) }
     } catch { return false }
     do { if let whose { try await clean(whose) } } catch {
+      stuckNotes = folder
+      return false
+    }
+    guard await removeEarlier() else {
       stuckNotes = folder
       return false
     }
@@ -506,6 +509,8 @@ public final class FactorySession {
     guard let project = found.first(where: { $0.id == last }) ?? (found.count == 1 ? found[0] : nil) else {
       return state = found.isEmpty ? .waiting(.gone) : .choosing(found)
     }
+    // Also one that was the only one: a second one that is added meanwhile raises no question at the return.
+    if memory != nil { chosenProject = project.id }
     let source = HTTPSource(
       new.transport, project, login: new.login.text, commandsIn: folder, inMemory: memory, askEvery: every
     ) { [weak self, signIn = signInID] command in
