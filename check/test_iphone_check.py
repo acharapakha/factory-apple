@@ -45,7 +45,7 @@ case "$step" in
 esac
 '''
 
-APP = [f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code", "Projects", "Situations")]
+APP = [f"test{name}" for name in ("Queue", "Board", "Item", "Request", "Decision", "SignIn", "Start", "Approval", "Code", "Projects", "SituationsLight", "SituationsDark")]
 SUCCESS = "** TEST EXECUTE SUCCEEDED **"
 
 

@@ -68,19 +68,23 @@ jobs:
           - screens: all taps
             tests: -only-testing:PhoneUITests -skip-testing:PhoneUITests/PhoneScreenChecks
           # What each screen shows, in two halves of about the same length. A new screen is checked with the second.
-          - screens: approval and sign-in as they look
+          - screens: approval, sign-in and situations as they look
             tests: >-
               -only-testing:PhoneUITests/PhoneScreenChecks/testApproval
               -only-testing:PhoneUITests/PhoneScreenChecks/testCode
               -only-testing:PhoneUITests/PhoneScreenChecks/testSignIn
-            checks: --only Approval Code SignIn
+              -only-testing:PhoneUITests/PhoneScreenChecks/testSituationsLight
+              -only-testing:PhoneUITests/PhoneScreenChecks/testSituationsDark
+            checks: --only Approval Code SignIn SituationsLight SituationsDark
           - screens: all others as they look
             tests: >-
               -only-testing:PhoneUITests/PhoneScreenChecks
               -skip-testing:PhoneUITests/PhoneScreenChecks/testApproval
               -skip-testing:PhoneUITests/PhoneScreenChecks/testCode
               -skip-testing:PhoneUITests/PhoneScreenChecks/testSignIn
-            checks: --without Approval Code SignIn
+              -skip-testing:PhoneUITests/PhoneScreenChecks/testSituationsLight
+              -skip-testing:PhoneUITests/PhoneScreenChecks/testSituationsDark
+            checks: --without Approval Code SignIn SituationsLight SituationsDark
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

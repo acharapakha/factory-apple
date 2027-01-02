@@ -25,8 +25,8 @@ public enum FactoryTypeStyle: String, CaseIterable, Identifiable, Sendable {
       case .h1: GeneratedTokens.Typography.Phone.largeTitle
       case .h2: GeneratedTokens.Typography.Phone.title
       case .h3, .h4: GeneratedTokens.Typography.Phone.headline
-      case .body, .bodyStrong, .detail, .detailStrong: GeneratedTokens.Typography.Phone.body
-      case .caption, .captionStrong, .code, .codeSmall: GeneratedTokens.Typography.Phone.caption
+      case .body, .bodyStrong: GeneratedTokens.Typography.Phone.body
+      case .detail, .detailStrong, .caption, .captionStrong, .code, .codeSmall: GeneratedTokens.Typography.Phone.caption
       }
     #else
       macSize
@@ -175,7 +175,7 @@ private struct FactoryFontModifier: ViewModifier {
         .font(
           style.design == .monospaced
             ? .system(size: scaledSize, weight: style.weight, design: .monospaced)
-            : .custom(FactoryTypeStyle.phoneFont, fixedSize: scaledSize).weight(style.weight).monospacedDigit()
+            : .custom(FactoryTypeStyle.phoneFont, size: style.baseSize, relativeTo: style.textStyle).weight(style.weight)
         )
         .lineSpacing(style.lineSpacing(forPointSize: scaledSize))
     }
