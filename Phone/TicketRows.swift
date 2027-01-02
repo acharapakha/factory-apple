@@ -67,7 +67,7 @@ struct DecisionList: View {
   let isFresh: Bool
 
   var body: some View {
-    LazyVStack(spacing: 0) {
+    VStack(spacing: 0) {
       let all = Decision.all(in: board)
       ForEach(all) { decision in
         if decision.id != all.first?.id { Rectangle().fill(theme.border).frame(height: FactoryMetrics.borderWidth) }
@@ -95,13 +95,10 @@ private struct DecisionRow: View {
               .background(theme.fill(tone), in: .rect(cornerRadius: FactoryRadius.element)).accessibilityHidden(true)
           }
           VStack(alignment: .leading, spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-              HStack(spacing: FactorySpacing.sm) {
-                word.fixedSize(); Spacer(minLength: 0); age.fixedSize()
-              }
-              VStack(alignment: .leading, spacing: 2) {
-                word; age
-              }
+            TwoEnds {
+              word
+            } last: {
+              age
             }
             OutsideTitleView(
               decision.title, .bodyStrong, lines: NeedsYouSummary.titleLineLimit(for: dynamicTypeSize), showsSource: false)
@@ -174,13 +171,10 @@ private struct TicketCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: FactorySpacing.sm) {
-          name.fixedSize(); Spacer(minLength: 0); chip.fixedSize()
-        }
-        VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-          name; chip
-        }
+      TwoEnds {
+        name
+      } last: {
+        chip
       }
       OutsideTitleView(title, .bodyStrong, lines: NeedsYouSummary.titleLineLimit(for: dynamicTypeSize), showsSource: false)
       if !detail.isEmpty {
@@ -197,6 +191,26 @@ private struct TicketCard: View {
 
   private var name: some View { Text(verbatim: key).factoryFont(.captionStrong).foregroundStyle(theme.text) }
   private var chip: some View { FactoryStateChip(state.word, tone: isFresh ? state.tone : .neutral) }
+}
+
+/// Two short texts at the ends of a line. In the largest text sizes they stand below each other. They stay the same two
+/// texts then, so that VoiceOver keeps its place.
+struct TwoEnds<First: View, Last: View>: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ViewBuilder let first: First
+  @ViewBuilder let last: Last
+
+  var body: some View {
+    let isLarge = dynamicTypeSize.isAccessibilitySize
+    let layout =
+      isLarge
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.xs))
+      : AnyLayout(HStackLayout(spacing: FactorySpacing.sm))
+    layout {
+      first.layoutPriority(1)
+      last.frame(maxWidth: isLarge ? nil : .infinity, alignment: .trailing)
+    }
+  }
 }
 
 /// The surface of a card and of a list. That of an old answer is paler.

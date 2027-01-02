@@ -95,7 +95,8 @@ extension ItemStatus {
     case .known(.checks) where parts.first == "ci_failed":
       let names = parts.dropFirst()
       values["names"] = names.joined(separator: ", ")
-      return ("checkFailed\(names.isEmpty ? "" : ".named")\(until)", .needsYou, values)
+      // The factory has it run again or sends it back to the agent, so nobody is needed before the time is over.
+      return ("checkFailed\(names.isEmpty ? "" : ".named")\(until)", .waiting, values)
     case .known(.checks):
       let named = parts.dropFirst().joined(separator: ":")
       values["names"] = named

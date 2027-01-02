@@ -34,6 +34,8 @@ struct TicketStateTests {
     #expect(try Self.item(ship, asks: .critical([])).state == .init("Critical approval", .danger))
     #expect(try Self.item(ship, asks: .unknown).state == .init("Approval (risk unknown)", .neutral))
     #expect(try Self.item(Self.facts(.running, "implement", pass: 1, phase: .inTurn)).state == .init("Working", .active))
+    // The run is over, and the factory goes on by itself.
+    #expect(try Self.item(ship).state == .init("Waiting", .neutral))
     func waiting(_ kind: ItemFacts.WaitKind, _ reason: String? = nil) throws -> TicketState {
       try Self.item(Self.facts(.running, "ship", pass: 3, waits: .init(.known(kind), reason: reason), pull: Self.sent)).state
     }
@@ -56,11 +58,17 @@ struct TicketStateTests {
       try states(Self.facts(.running, "ship", pass: 3, waits: .init(.known(.checks)), pull: Self.sent))
         == [.done, .unconfirmed, .done, .done, .now, .expected])
     #expect(
+      try states(Self.facts(.running, "ship", pass: 3, waits: .init(.known(.checks), reason: "ci_failed:unit"), pull: Self.sent))
+        == [.done, .unconfirmed, .done, .done, .now, .expected])
+    #expect(
       try states(Self.facts(.delivered, "ship", pass: 3, pull: Self.merged))
         == [.done, .unconfirmed, .done, .done, .done, .done])
     #expect(
       try states(Self.facts(.failed, "ship", pass: 3, end: "rejected"))
         == [.done, .unconfirmed, .ended, .notReached, .notReached, .notReached])
+    #expect(
+      try Self.item(Self.facts(.failed, "ship", pass: 3, end: "rejected")).bar(isFresh: true)?.suffix(3)
+        == [.notReached, .notReached, .notReached])
     // After a return the pull request is that of the earlier change.
     let again = try #require(try Self.item(Self.facts(.running, "ship", pass: 6, pull: Self.sent)).path)
     #expect(again.isAgain && again.parts.map(\.state).suffix(4) == [.unknown, .expected, .expected, .expected])

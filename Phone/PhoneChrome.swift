@@ -260,7 +260,9 @@ struct QuoteBlock: View {
       Rectangle().fill(theme.borderControl).frame(width: FactorySpacing.xs).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: FactorySpacing.xs) {
         Text(verbatim: text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(horizontal: false, vertical: true)
-        if let source { Text(source).factoryFont(.caption).foregroundStyle(theme.textSecondary) }
+        if let source {
+          Text(source).factoryFont(.caption).foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+        }
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }

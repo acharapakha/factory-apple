@@ -51,8 +51,8 @@
   @Test func theEverydayBoardIsSorted() async throws {
     let board = try await StandInSource(.everyday, pace: quick).board()
     #expect(board.approvals.map(\.id) == [Fixtures.critical, Fixtures.harmless])
-    #expect(Set(board.needsYou.map(\.id)) == ["item-38", "item-36", "item-35", "item-34"])
-    #expect(board.underWay.map(\.id) == ["item-40", "item-39", "item-37", "item-33"])
+    #expect(Set(board.needsYou.map(\.id)) == ["item-36", "item-35", "item-34"])
+    #expect(board.underWay.map(\.id) == ["item-40", "item-39", "item-38", "item-37", "item-33"])
     #expect(board.unknown.map(\.id) == ["item-32"])
     #expect(board.ended.first?.id == "item-31")
     #expect(!board.nobodyIsNeeded)

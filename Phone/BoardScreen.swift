@@ -14,7 +14,7 @@ struct BoardScreen: View {
   @Environment(\.factoryTheme) private var theme
   let desk: FactoryDesk
   @State private var model = BoardModel()
-  @State private var lane = TicketLane.inProgress
+  @Binding var lane: TicketLane
   @State private var choosesLane = false
   private var queue: ScreenController<TicketQueue> { desk.queue }
   private var board: ScreenController<Board> { desk.board }
@@ -87,7 +87,7 @@ struct BoardScreen: View {
       if let shown, shown.needsYouCount > 0 {
         DecisionList(board: shown, isFresh: board.state.isFresh)
       } else if shown?.knowsAllApprovals == true {
-        empty
+        empty(isKnown: board.state.isFresh)
       }
     case .inProgress:
       let cards = projection.columns[BoardColumn.inProgress.rawValue]
@@ -98,7 +98,7 @@ struct BoardScreen: View {
           QueueCard(card: card, isFresh: projection.isCurrent)
         }
       }
-      if cards.isEmpty { empty }
+      if cards.isEmpty { empty(isKnown: projection.isCurrent && projection.isComplete) }
     case .queue:
       if let hold = projection.startHold {
         Text(verbatim: "No ready ticket can be started now. \(hold)").factoryFont(.caption).foregroundStyle(theme.textSecondary)
@@ -112,7 +112,7 @@ struct BoardScreen: View {
             Text("This project has no ticket tracker that the factory can read.").factoryFont(.caption)
           }
         } else {
-          empty
+          empty(isKnown: projection.isCurrent && projection.isComplete)
         }
       }
       if projection.backlogCount > 0 || !projection.isBacklogComplete {
@@ -122,7 +122,7 @@ struct BoardScreen: View {
     case .delivered, .ended:
       let items = ended(lane)
       ForEach(items) { WorkCard(item: $0, board: board.state) }
-      if items.isEmpty { empty }
+      if items.isEmpty { empty(isKnown: board.state.isFresh) }
       if shown?.hasOlder == true {
         Text("Older items exist on the factory and are not shown here.").factoryFont(.caption).foregroundStyle(
           theme.textSecondary)
@@ -130,10 +130,11 @@ struct BoardScreen: View {
     }
   }
 
-  private var empty: some View {
+  /// That there is none is only said of a whole answer that is not old.
+  private func empty(isKnown: Bool) -> some View {
     FactoryCard {
       VStack(alignment: .leading, spacing: FactorySpacing.xs) {
-        Text("No tickets here").factoryFont(.bodyStrong).foregroundStyle(theme.heading)
+        Text(isKnown ? "No tickets here" : "No tickets loaded").factoryFont(.bodyStrong).foregroundStyle(theme.heading)
         Text("Choose another lane or project.").factoryFont(.caption).foregroundStyle(theme.textSecondary)
       }
     }
