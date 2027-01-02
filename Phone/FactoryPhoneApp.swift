@@ -102,6 +102,7 @@ enum PhoneLaunchOptions {
 @Observable final class PhoneNavigation {
   var selectedTab: PhoneTab = .needsYou
   var lane = TicketLane.inProgress
+  var showsConnection = false
   private var paths: [PhoneTab: [PhoneRoute]] = [:]
 
   // A page under another page is still open. Only a pop closes it.
@@ -157,7 +158,7 @@ struct PhoneRootView: View {
         }
       }
     }
-    .environment(desk)
+    .environment(desk).environment(navigation)
     .task(id: isBackground) { if !isBackground { await desk.run() } }
     .onChange(of: desk.confirmationStatus) { desk.checkConfirmation() }
     .sheet(item: Binding(get: { desk.confirmation }, set: { if $0 == nil && desk.confirmation != nil { desk.goBack() } })) {
@@ -165,6 +166,10 @@ struct PhoneRootView: View {
       FactoryThemeRoot(appearance: appearance) {
         ConfirmationSheet(desk: desk, id: active.id).id(active.id)
       }.presentationBackground(theme.background)
+    }
+    // A sheet of the button in the bar would not get the app's theme and text size.
+    .sheet(isPresented: $navigation.showsConnection) {
+      FactoryThemeRoot(appearance: appearance) { ConnectionSheet(desk: desk) }.presentationBackground(theme.background)
     }
     .alert("Confirmation closed", isPresented: Binding(get: { desk.note != nil }, set: { if !$0 { desk.goBack() } })) {
       Button("OK") { desk.goBack() }

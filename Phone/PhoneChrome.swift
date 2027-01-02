@@ -21,13 +21,6 @@ extension Attention {
 
 extension Critical {
   var isCriticalOrUnknown: Bool { if case .notCritical = self { false } else { true } }
-  var chipTitle: String? {
-    switch self {
-    case .critical: "Critical change";
-    case .unknown: "Criticality unknown";
-    case .notCritical: nil
-    }
-  }
 }
 
 struct StaleNotice: Equatable {
@@ -122,29 +115,6 @@ struct CommandDock: View {
     .onChange(of: model) { _, m in
       if let m { AccessibilityNotification.Announcement("\(m.title). \(m.message)").post() }
     }
-  }
-}
-
-struct CardHeader: View {
-  @Environment(\.factoryTheme) private var theme
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  let chip: String
-  let tone: FactoryTone
-  var showsIndicator = true
-  var meta: String?
-  var key: String?
-  var body: some View {
-    let stacked = dynamicTypeSize > .xLarge
-    let layout =
-      stacked
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: FactorySpacing.xs))
-      : AnyLayout(HStackLayout(alignment: .center, spacing: FactorySpacing.sm))
-    layout {
-      FactoryStateChip(chip, tone: tone, showsIndicator: showsIndicator)
-      if let meta { Text(verbatim: meta).factoryFont(.captionStrong).foregroundStyle(theme.textSecondary) }
-      if !stacked { Spacer(minLength: FactorySpacing.xs) }
-      if let key { Text(verbatim: key).factoryFont(.codeSmall).foregroundStyle(theme.textSecondary) }
-    }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -388,7 +358,7 @@ struct PhoneToolbarControls: ToolbarContent {
     OutstandingMenu(desk: desk)
     ToolbarItemGroup(placement: .topBarTrailing) {
       if showsProjects { ProjectsButton() }
-      SignOutButton()
+      ConnectionButton(desk: desk)
     }
   }
 }

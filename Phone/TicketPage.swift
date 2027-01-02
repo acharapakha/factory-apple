@@ -9,6 +9,7 @@ struct TicketHeader: View {
   let project: String?
   let state: TicketState?
   let title: OutsideTitle?
+  var otherwise = "No title"
   var bar: [FactoryProgressBar.Part]?
   let isFresh: Bool
 
@@ -18,7 +19,7 @@ struct TicketHeader: View {
     } last: {
       chip
     }
-    OutsideTitleView(title, .h2, isHeading: true)
+    OutsideTitleView(title, .h2, isHeading: true, otherwise: otherwise)
     // The list of the stages says the same in words.
     if let bar { FactoryProgressBar(bar, label: "").accessibilityHidden(true) }
   }

@@ -20,8 +20,8 @@ struct ApprovalPresentation: Equatable {
 
   static func cardChip(_ card: ApprovalCard, approval: ApprovalController) -> (title: String, tone: FactoryTone) {
     if let end = approval.end { return endChip(end) }
-    let pendingTone: FactoryTone = card.critical.isCriticalOrUnknown ? .danger : .attention
-    return (card.critical.chipTitle ?? "Waiting for decision", pendingTone)
+    let request = card.critical.request
+    return (request.word, request.tone)
   }
 
   /// For a request about which nothing is on its way. What was sent has a notice of its own.
@@ -64,12 +64,20 @@ struct ApprovalPresentation: Equatable {
   static let withdrawConsequence =
     "Takes back your approval of this exact request as long as no push or merge step has started. Nothing is pushed or merged under it. The factory asks again, and only you can approve the new request."
   static let rejectConsequence =
-    "Rejecting refuses this request and ends remaining work on the item for good."
+    "Rejecting refuses this request and ends remaining work on the ticket for good."
 
   static func needsAckBeforeWithdraw(card: ApprovalCard, approval: ApprovalController) -> Bool {
     approval.end == .approved && !approval.canWithdraw && card.isWithdrawable && card.digest == approval.digest
       && approval.card.state.isFresh && approval.command.offers(.withdraw)
       && approval.command.problem == nil && !approval.command.state.isUnsettled && approval.command.state != .ready
+  }
+}
+
+extension ApprovalCard {
+  /// Names what goes out with the approval, as on the web board.
+  var approveLabel: String {
+    func has(_ actions: String...) -> Bool { steps.contains { actions.map(Step.words).contains($0.action) } }
+    return has("git_push", "vcs.push") ? "Approve & push" : has("merge", "vcs.pull_request.merge") ? "Approve merge" : "Approve"
   }
 }
 
@@ -107,7 +115,7 @@ struct ApprovalScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) { dock(presentation, proxy: proxy) }
     }
     .fullScreenCover(isPresented: $isReadingChange) { changeReader }
-    .navigationTitle("Decision").navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
+    .navigationTitle("Approval").navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
     .task(id: phase == .background) {
       guard phase != .background else { return }
       async let a: Void = approval.run(); async let d: Void = detail?.run() ?? (); _ = await (a, d)
@@ -123,7 +131,7 @@ struct ApprovalScreen: View {
   @ViewBuilder
   private var cardBody: some View {
     switch approval.card.state {
-    case .loading: LoadingCard("Reading approval card…")
+    case .loading: LoadingCard("Reading the request…")
     case .failed(.gone) where approval.standing == .unsettled:
       FactoryCard(tone: .attention) {
         title(.h3)
@@ -191,14 +199,20 @@ struct ApprovalScreen: View {
   @ViewBuilder
   private func cardContent(_ card: ApprovalCard) -> some View {
     let chip = ApprovalPresentation.cardChip(card, approval: approval)
-    FactoryStateChip(chip.title, tone: chip.tone)
-    title(.h2)
+    let shown = board.state.value, item = shown?.item(approval.listed?.item)
+    TicketHeader(
+      project: shown.map { [$0.project, item?.ticket.rawValue].compactMap(\.self).joined(separator: " · ") },
+      state: TicketState(chip.title, chip.tone), title: approval.outsideTitle, otherwise: desk.name(of: subject),
+      isFresh: approval.card.state.isFresh)
     if let summary = approval.listed {
       Text("Asked at \(Clock.short(summary.askedAt))").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     }
     if let itemID = approval.listed?.item {
-      NavigationLink(value: PhoneRoute.item(itemID)) { Label("Open work item", systemImage: "doc.text") }.buttonStyle(
-        PhoneButtonStyle(.secondary))
+      NavigationLink(value: PhoneRoute.item(itemID)) {
+        HStack(spacing: 2) {
+          Text("View ticket"); Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
+        }
+      }.buttonStyle(PhoneButtonStyle(.link))
     }
 
     WarningsCard(lines: card.finalLines.filter(\.isWarning))
@@ -207,7 +221,7 @@ struct ApprovalScreen: View {
     // A request can have thousands of lines, so none is looked for in a list.
     let checks = Set(card.checks)
     let steps = card.finalLines.filter { !$0.isWarning && !checks.contains($0) }, isStep = Set(steps)
-    SectionHeading(title: "What approving would do")
+    SectionHeading(title: "What you approve")
     FactoryCard {
       if card.isUntrusted {
         Text("Parts of this come from the ticket and the agent. They stand in quotes.").factoryFont(.caption).foregroundStyle(
@@ -319,7 +333,7 @@ struct ApprovalScreen: View {
         tone: card.critical.isCriticalOrUnknown ? .danger : .attention, title: "Before you decide", message: beforeDeciding(card))
     }
     if offers.contains(.approve) {
-      Button("Approve…") { desk.confirm(.command(.approve), about: subject) }.buttonStyle(PhoneButtonStyle(.primary))
+      Button("\(card.approveLabel)…") { desk.confirm(.command(.approve), about: subject) }.buttonStyle(PhoneButtonStyle(.primary))
     } else if approval.standing == .open {
       if approval.command.state != .ready {
         Text("First read the result below and tap OK. Then you can decide again.")
@@ -334,7 +348,7 @@ struct ApprovalScreen: View {
       }
     }
     if offers.contains(.reject) {
-      Button("Reject and end item…") { desk.confirm(.command(.reject), about: subject) }.buttonStyle(PhoneButtonStyle(.danger))
+      Button("Reject…") { desk.confirm(.command(.reject), about: subject) }.buttonStyle(PhoneButtonStyle(.danger))
     }
     if approval.standing == .open {
       Button("Leave for now") { dismiss() }.buttonStyle(PhoneButtonStyle(.secondary))

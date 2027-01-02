@@ -35,10 +35,10 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testCodeConfirmsTheDisplayedMergeAndBothMenusLeadBackToIt() {
     let app = launch("-textSize", "ax5")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Approve…"])
+    tap(app.buttons["Approve & push…"])
     let code = app.secureTextFields.firstMatch
     XCTAssertTrue(app.buttons["Read on"].waitForExistence(timeout: 10))
-    XCTAssertFalse(code.exists || app.buttons["Confirm approval"].exists)
+    XCTAssertFalse(code.exists || app.buttons["Approve & push"].exists)
     readOn(app)
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     XCTAssertEqual(code.label, "One-time authenticator code")
@@ -54,7 +54,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     checkCodeIsInSight(app, "largest text with the keyboard")
     code.typeText("6529317")
     // Why: the keyboard covered the button, and a seventh digit went out with the code.
-    let confirm = app.buttons["Confirm approval"]
+    let confirm = app.buttons["Approve & push"]
     waitForValue(of: code, "six digits") { $0.count == 6 }
     // The page goes up a moment after the keyboard, and on a slow machine that is late.
     XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10))
@@ -82,7 +82,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     tap(entry)
     // In the largest text the result at the bottom covers this button until the page is scrolled. The finger rests before
     // it lifts, or the page would run on and take the button under the bar.
-    let work = app.buttons["Open work item"]
+    let work = app.buttons["View ticket"]
     XCTAssertTrue(work.waitForExistence(timeout: 10))
     for _ in 0..<8 where work.frame.minY > app.frame.midY * 0.8 {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
@@ -90,7 +90,7 @@ nonisolated final class PhoneUITests: XCTestCase {
           forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)),
           withVelocity: .default, thenHoldForDuration: 0.3)
     }
-    tapWhatIsFree(of: work, below: app.navigationBars["Decision"], above: app.staticTexts["Done"].firstMatch, in: app)
+    tapWhatIsFree(of: work, below: app.navigationBars["Approval"], above: app.staticTexts["Done"].firstMatch, in: app)
     tap(menu)
     tap(entry)
     XCTAssertTrue(result.waitForExistence(timeout: 10))
@@ -102,7 +102,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     // Larger than usual: the request has room on this screen, and the field below it has none.
     let app = launch("-scenario", "code", "-open", "approval:approval-42", "-textSize", "xxxl")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Approve…"])
+    tap(app.buttons["Approve & push…"])
     let code = app.secureTextFields.firstMatch
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     // The page would move now, if it did. Only the title on the sheet can be hit: that of the page lies under it.
@@ -117,7 +117,7 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testChangedRequestClosesTheSheetAndLeavesTheExplanation() {
     let app = launch()
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Reject and end item…"])
+    tap(app.buttons["Reject…"])
     XCTAssertTrue(app.buttons["Go back"].waitForExistence(timeout: 10))
     let reason = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
     XCTAssertTrue(reason.waitForExistence(timeout: 10))
@@ -147,8 +147,8 @@ nonisolated final class PhoneUITests: XCTestCase {
     waitForValue(of: search, "totp") { $0 == "totp" }
     tap(app.buttons["Close"])
     tap(app.buttons["Back to request"])
-    tap(app.buttons["Approve…"])
-    let confirm = app.buttons["Confirm approval"]
+    tap(app.buttons["Approve & push…"])
+    let confirm = app.buttons["Approve & push"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 10))
     XCTAssertFalse(confirm.isEnabled)
     let code = app.secureTextFields.firstMatch
@@ -169,11 +169,11 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testAfterARejectionThePageSaysHowItEnded() {
     let app = launch("-scenario", "everyday", "-open", "approval:approval-42")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Reject and end item…"])
+    tap(app.buttons["Reject…"])
     let reason = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
     tap(reason)
     reason.typeText("No")
-    tap(app.buttons["Reject and end item"])
+    tap(app.buttons["Reject and end the work"])
     tap(app.buttons["OK"])
     XCTAssertTrue(app.staticTexts["It was rejected or sent back."].waitForExistence(timeout: 10))
     XCTAssertFalse(app.staticTexts["Could not read request"].exists || app.buttons["Try again"].exists)

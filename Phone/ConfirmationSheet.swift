@@ -17,7 +17,7 @@ struct ConfirmationSheet: View {
   @State private var wasCodeInSight = false
 
   static let cancelWarning =
-    "Ending this work item stops its remaining work for good. It cannot undo commits, pull requests or merges that were already published."
+    "This ends all remaining work on the ticket for good, not only the present run. It cannot undo commits, pull requests or merges that were already published."
   static let codeLength = 6
   /// What of the entered text can be a code. A tap too many adds nothing, and a pasted code may have a gap.
   static func code(_ typed: String) -> String { String(typed.filter { $0.isASCII && $0.isNumber }.prefix(codeLength)) }
@@ -25,7 +25,7 @@ struct ConfirmationSheet: View {
   private func button(_ what: Confirmation.What) -> (title: String, style: PhoneButtonStyle.Kind) {
     switch what {
     case .command(.approve): ("Confirm approval", .primary)
-    case .command(.reject): ("Reject and end item", .danger)
+    case .command(.reject): ("Reject and end the work", .danger)
     case .command(.withdraw): ("Take back approval", .danger)
     case .command(.start): ("Start ticket", .primary)
     case .command(.cancel): ("Cancel run", .danger)
@@ -60,7 +60,7 @@ struct ConfirmationSheet: View {
             } else
             // In the largest text both would leave no room to read.
             if active.isRead || !dynamicTypeSize.isAccessibilitySize {
-              Button(action.title) {
+              Button(approveLabel(active) ?? action.title) {
                 Task { [words] in await desk.carryOut(id, words) }
               }.buttonStyle(PhoneButtonStyle(action.style)).disabled(!isReady(active))
             }
@@ -77,6 +77,14 @@ struct ConfirmationSheet: View {
       // The presentation is still on screen during dismissal, after its facts are gone.
       theme.background.ignoresSafeArea()
     }
+  }
+
+  /// Of the very request that is confirmed.
+  private func approveLabel(_ active: Confirmation) -> String? {
+    guard active.what == .command(.approve), case .approval(let id) = active.subject,
+      case .request(let digest, _) = active.facts, let card = desk.approval(id)?.card.state.value, card.digest == digest
+    else { return nil }
+    return card.approveLabel
   }
 
   /// The keyboard would cover what has to be read first.
@@ -137,7 +145,7 @@ struct ConfirmationSheet: View {
       if let title = item.outsideTitle { OutsideTitleView(title, .bodyStrong) }
       if active.what == .command(.cancel) {
         FactoryBanner(tone: .danger, title: "Cannot be undone", message: Self.cancelWarning)
-        PhoneField(label: "Reason (optional)", prompt: "Why end this item?", text: $words)
+        PhoneField(label: "Reason (optional)", prompt: "Why cancel this run?", text: $words)
       } else {
         Text("If the agent had not finished this step, it starts again from the beginning and its work so far is lost.")
           .factoryFont(.body)
@@ -192,7 +200,8 @@ struct WarningsCard: View {
   var body: some View {
     if lines.contains(where: { !$0.text.isEmpty }) {
       FactoryCard(tone: .danger, padding: FactorySpacing.lg) {
-        Text("Read this first").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(.isHeader)
+        Text("Know this before you decide").factoryFont(.h4).foregroundStyle(theme.text(.danger)).accessibilityAddTraits(
+          .isHeader)
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
           Text(verbatim: line.text).factoryFont(.body).foregroundStyle(theme.textStrong).fixedSize(
             horizontal: false, vertical: true)
