@@ -318,7 +318,7 @@ private struct Cases: Decodable {
 /// Why: a bare code tells the owner nothing.
 @Test func aReasonIsAlwaysASentence() {
   let known = Refusal.other(code: "open_item").text
-  #expect(known.contains("Another ticket of this project is still at work"))
+  #expect(known.contains("no room for another ticket"))
   #expect(!Refusal.other(code: "no_stopped_run").text.contains("_"))
   #expect(TicketQueue.Failure(at: .now, reason: "rate_limited").text.contains("limit"))
   for text in [reasonText("new_code"), TicketQueue.Failure(at: .now, reason: "new_code").text] {

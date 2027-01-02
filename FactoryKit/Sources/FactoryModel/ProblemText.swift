@@ -39,6 +39,9 @@ extension Refusal {
     case .other("no_stopped_run"): "Nothing of this item is stopped, so there is nothing to let go on."
     case .other("several_stopped_runs"):
       "More than one run of this item is stopped, and this app can't say which one to let go on. The terminal can."
+    // Its places can all be kept for changes on their way, with no ticket at work.
+    case .other(let code) where code == "open_item" || code.hasPrefix("open_item:"):
+      "The factory has no room for another ticket of this project now. Nothing was done."
     case .other(let code): "The factory refused it. Nothing was done. \(reasonText(code))"
     }
   }

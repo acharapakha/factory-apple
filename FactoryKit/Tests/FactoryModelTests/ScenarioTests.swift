@@ -176,7 +176,7 @@
       Issue.record("\(commands.state)")
       return
     }
-    #expect(refusal.text.contains("Nothing was done. Another ticket of this project is still at work."))
+    #expect(refusal.text.contains("no room for another ticket"))
     // Why: delivered work is open until it is closed, although nobody is at work on it.
     #expect(try await StandInSource(.everyday, pace: quick).board().openWork.contains { $0.ticket == "LIB-31" })
   }
