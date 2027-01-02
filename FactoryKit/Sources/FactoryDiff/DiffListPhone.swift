@@ -15,10 +15,6 @@
     private var target: DiffController.Target?
     /// Where the reader was when the rows were laid out last. With a new width it is too late to ask.
     private var reading: (DiffRows.Row, CGFloat)?
-    var pasteboard = UIPasteboard.general
-    var configuration = { (provider: @escaping UIContextMenuActionProvider) in
-      UIContextMenuConfiguration(actionProvider: provider)
-    }
 
     init(_ controller: DiffController, _ look: DiffLook) {
       (self.controller, self.look) = (controller, look)
@@ -172,33 +168,10 @@
       controller.press(row)
       return nil
     }
-    func tableView(
-      _ table: UITableView, contextMenuConfigurationForRowAt path: IndexPath, point: CGPoint
-    ) -> UIContextMenuConfiguration? {
-      guard rows?.row(at: path.row, in: path.section).isFile == false else { return nil }
-      let action = copyAction(path)
-      return configuration { _ in UIMenu(children: [action]) }
-    }
-    /// All chosen lines when the pressed one is among them, else only that one.
-    func copyAction(_ path: IndexPath) -> UIAction {
-      // The menu can stay open while the rows change, so it keeps the lines and not their places.
-      let chosen = indexPathsForSelectedRows ?? []
-      let paths = chosen.contains(path) ? chosen : [path]
-      let lines = lines(paths), id = controller.change?.id
-      return UIAction(title: paths.count == 1 ? "Copy the line" : "Copy \(paths.count) lines") { [weak self] _ in
-        if let self, controller.change?.id == id { pasteboard.string = controller.copy(lines) }
-      }
-    }
-    private func lines(_ paths: [IndexPath]) -> [DiffRows.Row] {
-      paths.sorted().compactMap { rows?.row(at: $0.row, in: $0.section) }
-    }
-
-    override var canBecomeFirstResponder: Bool { true }
+    // Nothing of a change leaves the app from here: the phone keeps no data of the factory, so no line can be copied.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-      action == #selector(copy(_:))
-        ? indexPathsForSelectedRows?.isEmpty == false : super.canPerformAction(action, withSender: sender)
+      action == #selector(copy(_:)) ? false : super.canPerformAction(action, withSender: sender)
     }
-    override func copy(_ sender: Any?) { pasteboard.string = controller.copy(lines(indexPathsForSelectedRows ?? [])) }
   }
 
   private final class DiffCell: UITableViewCell {

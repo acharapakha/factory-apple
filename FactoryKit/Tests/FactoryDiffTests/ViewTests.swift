@@ -119,23 +119,17 @@ private final class Screen {
     while controller.matches == nil, ContinuousClock.now < end { await Task.yield() }
     update()
   }
-  /// Copies these lines the way a person does: selected, then from the menu.
-  func copied(_ lines: [Int]) -> String? {
-    #if canImport(AppKit)
+  #if canImport(AppKit)
+    /// Copies these lines the way a person does: selected, then from the menu.
+    func copied(_ lines: [Int]) -> String? {
       let board = NSPasteboard(name: .init("test-\(UUID().uuidString)"))
       defer { board.releaseGlobally() }
       list.table.pasteboard = board
       list.table.selectRowIndexes(IndexSet(lines.map { controller.rows!.index(of: .line($0))! }), byExtendingSelection: false)
       list.table.copy(nil)
       return board.string(forType: .string)
-    #else
-      list.pasteboard = .withUniqueName()
-      let paths = lines.map { list.path(.line($0))! }
-      for path in paths { list.selectRow(at: path, animated: false, scrollPosition: .none) }
-      list.copyAction(paths[0]).performWithSender(nil, target: nil)
-      return list.pasteboard.string
-    #endif
-  }
+    }
+  #endif
 }
 
 private func lines(_ count: Int, _ text: (Int) -> String) -> String {
@@ -317,7 +311,9 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
   let long = String(repeating: "z", count: 6_000)
   let screen = await Screen(lines(4) { ["one", "a\tb", "!a\\tb", long][$0] })
   let copied = "+one\n!+a\\tb\n+!a\\tb\n+\(long)"
-  #expect(screen.copied([5, 6, 7, 8]) == copied)
+  #if canImport(AppKit)
+    #expect(screen.copied([5, 6, 7, 8]) == copied)
+  #endif
   // What is copied can be looked for, with Git's sign and the mark.
   for (index, line) in copied.split(separator: "\n").enumerated() {
     await screen.find(String(line))
@@ -346,26 +342,14 @@ private func lines(_ count: Int, _ text: (Int) -> String) -> String {
     #expect((1..<500).contains(measurements.count))
   }
 
-  /// Why: the menu is open for a while, and what is pasted then stands somewhere without the change beside it.
-  @MainActor @Test func anOpenMenuKeepsItsLine() async throws {
-    let screen = await Screen(lines(3) { [String(repeating: "z", count: 3_000), "one", "two"][$0] })
-    screen.list.pasteboard = .withUniqueName()
-    var provider: UIContextMenuActionProvider?
-    screen.list.configuration = {
-      provider = $0; return UIContextMenuConfiguration(actionProvider: $0)
-    }
-    let path = try #require(screen.list.path(.line(6)))
-    let menu = screen.list.tableView(screen.list, contextMenuConfigurationForRowAt: path, point: .zero)
-    #expect(menu != nil)
-    screen.controller.press(.line(5))
-    screen.update()
-    let copy = try #require(provider?([])?.children.first as? UIAction)
-    copy.performWithSender(nil, target: nil)
-    #expect(screen.list.pasteboard.string == "+one")
-    screen.list.pasteboard.string = "before"
-    await screen.controller.load(Data(lines(3) { "other \($0)" }.utf8))
-    copy.performWithSender(nil, target: nil)
-    #expect(screen.list.pasteboard.string == "before")
+  /// Why: the phone keeps no data of the factory, so neither a menu nor the keyboard may put a line on the pasteboard.
+  @MainActor @Test func noLineCanBeCopied() async throws {
+    let screen = await Screen(lines(2) { ["one", "two"][$0] })
+    let path = try #require(screen.list.path(.line(5)))
+    let menu = screen.list.delegate?.tableView?(screen.list, contextMenuConfigurationForRowAt: path, point: .zero)
+    #expect(menu == nil)
+    screen.list.selectRow(at: path, animated: false, scrollPosition: .none)
+    #expect(!screen.list.canPerformAction(#selector(UIResponder.copy(_:)), withSender: nil))
   }
 #else
   /// Why: rows that move under a selection would be copied in place of the chosen line.
