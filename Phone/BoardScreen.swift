@@ -98,7 +98,9 @@ struct BoardScreen: View {
           QueueCard(card: card, isFresh: projection.isCurrent)
         }
       }
-      if cards.isEmpty { empty(isKnown: projection.isCurrent && projection.isComplete) }
+      if cards.isEmpty {
+        empty(isKnown: projection.phase == .noTracker ? board.state.isFresh : projection.isCurrent && projection.isComplete)
+      }
     case .queue:
       if let hold = projection.startHold {
         Text(verbatim: "No ready ticket can be started now. \(hold)").factoryFont(.caption).foregroundStyle(theme.textSecondary)
