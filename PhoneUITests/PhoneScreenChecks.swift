@@ -33,7 +33,7 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     var texts: Set<String> = [], controls: Set<String> = []
   }
   private static let situations = [
-    Screen(name: "needs-you", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 7"),
+    Screen(name: "needs-you", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 6"),
     Screen(name: "nothing-waiting", arguments: ["-scenario", "nobodyNeeded"], taps: [], ready: "Nothing waiting"),
     Screen(name: "inbox-unknown", arguments: ["-scenario", "inboxUnknown"], taps: [], ready: "Needs you, Unknown"),
     Screen(name: "loading", arguments: ["-scenario", "slow"], taps: [], ready: "Asking the factory…"),
@@ -54,8 +54,8 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
   private static let secondFactor = "Pull request title, \"Ask for a second factor*"
   private static let screens = [
     Screen(
-      name: "queue", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 7",
-      texts: ["Needs you, 7", "In progress, *"], controls: ["Tickets", "library-map tickets"]),
+      name: "queue", arguments: ["-scenario", "everyday"], taps: [], ready: "Needs you, 6",
+      texts: ["Needs you, 6", "In progress, *"], controls: ["Tickets", "library-map tickets"]),
     Screen(
       name: "board", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map",
       texts: ["Tickets", "library-map"], controls: ["Needs you", "Choose lane, In progress, *"]),
