@@ -33,7 +33,9 @@ struct ItemDetailScreen: View {
         FactoryEmptyState(title: "Item not found", message: "This item is no longer on the board.", tone: .neutral)
       }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) { CommandDock(controller: command) }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) { CommandDock(controller: command); actions }
+    }
     .refreshable { await refresh() }
     .navigationTitle(board.state.value?.item(itemID)?.ticket.rawValue ?? itemID.rawValue)
     .navigationBarTitleDisplayMode(.inline).toolbarVisibility(.hidden, for: .tabBar)
@@ -48,35 +50,29 @@ struct ItemDetailScreen: View {
 
   @ViewBuilder
   private func itemBody(_ item: WorkItem) -> some View {
-    let status = item.status(in: board.state)
+    let status = item.status(in: board.state), isFresh = board.state.isFresh, path = item.path
     let isEnded = [.delivered, .failed, .cancelled].contains(status.attention)
-    FactoryStateChip(status.attention.word, tone: status.attention.tone)
-    OutsideTitleView(item.outsideTitle, .h2, isHeading: true)
+    TicketHeader(
+      project: board.state.value?.project, state: item.state, title: item.outsideTitle, bar: item.bar(isFresh: isFresh),
+      barText: path?.line(isFresh: isFresh) ?? "", isFresh: isFresh)
 
-    if !item.approvals.isEmpty {
+    FactoryCard {
+      VStack(alignment: .leading, spacing: FactorySpacing.xs) {
+        Text(status.now).factoryFont(.bodyStrong).foregroundStyle(theme.heading).fixedSize(horizontal: false, vertical: true)
+        Text("Next: \(status.next)").factoryFont(.body).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        if let command = status.recoveryCommand {
+          Text(verbatim: command).factoryFont(.codeSmall).foregroundStyle(theme.textStrong).textSelection(.enabled)
+        }
+      }
+    }
+    // One request stands at the bottom as a button. Several have to be told apart.
+    if item.approvals.count > 1 {
       SectionHeading(title: "Waiting for your decision")
-      ForEach(item.approvals) { approval in
-        let tone: FactoryTone = approval.critical.isCriticalOrUnknown ? .danger : .attention
-        NavigationLink(value: PhoneRoute.approval(approval.id)) {
-          FactoryCard(tone: tone, toneLabel: "", padding: FactorySpacing.lg) {
-            FactoryStateChip(approval.critical.chipTitle ?? "Approval waiting", tone: tone, showsIndicator: false)
-            OutsideTitleView(approval.outsideTitle, .bodyStrong)
-            Text("Asked at \(Clock.short(approval.askedAt)) · Tap to read before deciding").factoryFont(.detail).foregroundStyle(
-              theme.link)
-          }
-        }.buttonStyle(.plain)
-      }
+      RequestList(item: item, now: board.state.value?.asOf ?? .now, isFresh: isFresh)
     }
-
-    FactoryCard(tone: status.attention.tone == .danger ? .danger : nil, toneLabel: "") {
-      Text(status.now).factoryFont(.bodyStrong).foregroundStyle(theme.heading).fixedSize(horizontal: false, vertical: true)
-      Text("Next: \(status.next)").factoryFont(.detail).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-      if let command = status.recoveryCommand {
-        Text(verbatim: command).factoryFont(.codeSmall).foregroundStyle(theme.textStrong).textSelection(.enabled)
-      }
-    }
-
-    itemActions(item, status: status)
+    actionNote(item, status: status)
+    if let path { StageList(path: path, isFresh: isFresh) }
+    ReviewSection(detail: detail, decides: nil, showsStaleBanner: !isFresh)
 
     SectionHeading(title: "History")
     FactoryCard {
@@ -109,7 +105,6 @@ struct ItemDetailScreen: View {
       }
     }
 
-    ReviewSection(detail: detail, decides: nil, showsStaleBanner: !board.state.isFresh)
     if let value = detail.state.value { usageSection(value.usage) }
   }
 
@@ -120,29 +115,33 @@ struct ItemDetailScreen: View {
     }
   }
 
+  /// Why the bar at the bottom has no buttons, when there is something to do.
   @ViewBuilder
-  private func itemActions(_ item: WorkItem, status: ItemStatus) -> some View {
-    let offers = desk.offers(.item(itemID))
+  private func actionNote(_ item: WorkItem, status: ItemStatus) -> some View {
     if !item.status.offers.isEmpty {
-      SectionHeading(title: "What you can do")
       if !command.isAvailable || (!command.offers(.resume) && !command.offers(.cancel)) {
         Text("This action is not offered from here. Use the terminal.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
       } else if status.offers.isEmpty {
         Text("Refresh first before taking action on old data.").factoryFont(.detail).foregroundStyle(theme.text(.attention))
-      } else if command.problem != nil || command.state.isUnsettled {
-        Text("What you sent last is not settled yet. It stands below.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
-      } else if command.state != .ready {
-        Text("First read the result below and tap OK.").factoryFont(.detail).foregroundStyle(theme.textSecondary)
-      } else {
+      }
+    }
+  }
+
+  /// What can be done now. While something sent is not settled, its result stands there alone.
+  @ViewBuilder private var actions: some View {
+    let offers = desk.offers(.item(itemID))
+    let request = board.state.isFresh ? board.state.value?.item(itemID)?.approvals : nil
+    let single = request?.count == 1 ? request?.first : nil
+    if command.problem == nil, command.state == .ready, single != nil || offers.contains(.resume) || offers.contains(.cancel) {
+      PhoneDock(note: nil, tone: .neutral) {
+        if let single {
+          NavigationLink(value: PhoneRoute.approval(single.id)) { Text("Review change") }.buttonStyle(PhoneButtonStyle(.primary))
+        }
         if offers.contains(.resume) {
-          Button("Let stopped run go on…") {
-            desk.confirm(.command(.resume), about: .item(itemID))
-          }.buttonStyle(PhoneButtonStyle(.secondary))
+          Button("Resume…") { desk.confirm(.command(.resume), about: .item(itemID)) }.buttonStyle(PhoneButtonStyle(.primary))
         }
         if offers.contains(.cancel) {
-          Button("End item…") {
-            desk.confirm(.command(.cancel), about: .item(itemID))
-          }.buttonStyle(PhoneButtonStyle(.danger))
+          Button("Cancel run…") { desk.confirm(.command(.cancel), about: .item(itemID)) }.buttonStyle(PhoneButtonStyle(.danger))
         }
       }
     }

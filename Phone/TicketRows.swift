@@ -77,11 +77,25 @@ struct DecisionList: View {
   }
 }
 
+/// The requests of one item.
+struct RequestList: View {
+  let item: WorkItem
+  let now: Date
+  let isFresh: Bool
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(item.approvals) { request in
+        DecisionRow(decision: .approval(request, item), project: nil, now: now, isFresh: isFresh)
+      }
+    }.modifier(Panel(isFresh: isFresh))
+  }
+}
+
 private struct DecisionRow: View {
   @Environment(\.factoryTheme) private var theme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   let decision: Decision
-  let project: String
+  let project: String?
   let now: Date
   let isFresh: Bool
 
