@@ -17,7 +17,7 @@ struct ConfirmationSheet: View {
   @State private var wasCodeInSight = false
 
   static let cancelWarning =
-    "Ending this work item stops its remaining work for good. It cannot undo commits, pull requests or merges that were already published."
+    "Cancelling the run ends its remaining work for good. It cannot undo commits, pull requests or merges that were already published."
   static let codeLength = 6
   /// What of the entered text can be a code. A tap too many adds nothing, and a pasted code may have a gap.
   static func code(_ typed: String) -> String { String(typed.filter { $0.isASCII && $0.isNumber }.prefix(codeLength)) }
@@ -25,7 +25,7 @@ struct ConfirmationSheet: View {
   private func button(_ what: Confirmation.What) -> (title: String, style: PhoneButtonStyle.Kind) {
     switch what {
     case .command(.approve): ("Confirm approval", .primary)
-    case .command(.reject): ("Reject and end item", .danger)
+    case .command(.reject): ("Reject and end the work", .danger)
     case .command(.withdraw): ("Take back approval", .danger)
     case .command(.start): ("Start ticket", .primary)
     case .command(.cancel): ("Cancel run", .danger)
@@ -137,7 +137,7 @@ struct ConfirmationSheet: View {
       if let title = item.outsideTitle { OutsideTitleView(title, .bodyStrong) }
       if active.what == .command(.cancel) {
         FactoryBanner(tone: .danger, title: "Cannot be undone", message: Self.cancelWarning)
-        PhoneField(label: "Reason (optional)", prompt: "Why end this item?", text: $words)
+        PhoneField(label: "Reason (optional)", prompt: "Why cancel this run?", text: $words)
       } else {
         Text("If the agent had not finished this step, it starts again from the beginning and its work so far is lost.")
           .factoryFont(.body)

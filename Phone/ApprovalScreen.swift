@@ -20,8 +20,8 @@ struct ApprovalPresentation: Equatable {
 
   static func cardChip(_ card: ApprovalCard, approval: ApprovalController) -> (title: String, tone: FactoryTone) {
     if let end = approval.end { return endChip(end) }
-    let pendingTone: FactoryTone = card.critical.isCriticalOrUnknown ? .danger : .attention
-    return (card.critical.chipTitle ?? "Waiting for decision", pendingTone)
+    let request = card.critical.request
+    return (request.word, request.tone)
   }
 
   /// For a request about which nothing is on its way. What was sent has a notice of its own.
@@ -64,7 +64,7 @@ struct ApprovalPresentation: Equatable {
   static let withdrawConsequence =
     "Takes back your approval of this exact request as long as no push or merge step has started. Nothing is pushed or merged under it. The factory asks again, and only you can approve the new request."
   static let rejectConsequence =
-    "Rejecting refuses this request and ends remaining work on the item for good."
+    "Rejecting refuses this request and ends remaining work on the ticket for good."
 
   static func needsAckBeforeWithdraw(card: ApprovalCard, approval: ApprovalController) -> Bool {
     approval.end == .approved && !approval.canWithdraw && card.isWithdrawable && card.digest == approval.digest
@@ -123,7 +123,7 @@ struct ApprovalScreen: View {
   @ViewBuilder
   private var cardBody: some View {
     switch approval.card.state {
-    case .loading: LoadingCard("Reading approval card…")
+    case .loading: LoadingCard("Reading the request…")
     case .failed(.gone) where approval.standing == .unsettled:
       FactoryCard(tone: .attention) {
         title(.h3)
@@ -191,14 +191,20 @@ struct ApprovalScreen: View {
   @ViewBuilder
   private func cardContent(_ card: ApprovalCard) -> some View {
     let chip = ApprovalPresentation.cardChip(card, approval: approval)
-    FactoryStateChip(chip.title, tone: chip.tone)
-    title(.h2)
+    let shown = board.state.value, item = shown?.item(approval.listed?.item)
+    TicketHeader(
+      project: [shown?.project, item?.ticket.rawValue].compactMap(\.self).joined(separator: " · "),
+      state: TicketState(chip.title, chip.tone), title: approval.outsideTitle, otherwise: desk.name(of: subject),
+      isFresh: approval.card.state.isFresh)
     if let summary = approval.listed {
       Text("Asked at \(Clock.short(summary.askedAt))").factoryFont(.detail).foregroundStyle(theme.textSecondary)
     }
     if let itemID = approval.listed?.item {
-      NavigationLink(value: PhoneRoute.item(itemID)) { Label("Open work item", systemImage: "doc.text") }.buttonStyle(
-        PhoneButtonStyle(.secondary))
+      NavigationLink(value: PhoneRoute.item(itemID)) {
+        HStack(spacing: 2) {
+          Text("View ticket"); Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
+        }
+      }.buttonStyle(PhoneButtonStyle(.link))
     }
 
     WarningsCard(lines: card.finalLines.filter(\.isWarning))
@@ -329,7 +335,7 @@ struct ApprovalScreen: View {
       }
     }
     if offers.contains(.reject) {
-      Button("Reject and end item…") { desk.confirm(.command(.reject), about: subject) }.buttonStyle(PhoneButtonStyle(.danger))
+      Button("Reject…") { desk.confirm(.command(.reject), about: subject) }.buttonStyle(PhoneButtonStyle(.danger))
     }
     if approval.standing == .open {
       Button("Leave for now") { dismiss() }.buttonStyle(PhoneButtonStyle(.secondary))

@@ -82,7 +82,7 @@ nonisolated final class PhoneUITests: XCTestCase {
     tap(entry)
     // In the largest text the result at the bottom covers this button until the page is scrolled. The finger rests before
     // it lifts, or the page would run on and take the button under the bar.
-    let work = app.buttons["Open work item"]
+    let work = app.buttons["View ticket"]
     XCTAssertTrue(work.waitForExistence(timeout: 10))
     for _ in 0..<8 where work.frame.minY > app.frame.midY * 0.8 {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
@@ -117,7 +117,7 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testChangedRequestClosesTheSheetAndLeavesTheExplanation() {
     let app = launch()
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Reject and end item…"])
+    tap(app.buttons["Reject…"])
     XCTAssertTrue(app.buttons["Go back"].waitForExistence(timeout: 10))
     let reason = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
     XCTAssertTrue(reason.waitForExistence(timeout: 10))
@@ -169,11 +169,11 @@ nonisolated final class PhoneUITests: XCTestCase {
   @MainActor func testAfterARejectionThePageSaysHowItEnded() {
     let app = launch("-scenario", "everyday", "-open", "approval:approval-42")
     tap(app.buttons["Go to decision"])
-    tap(app.buttons["Reject and end item…"])
+    tap(app.buttons["Reject…"])
     let reason = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
     tap(reason)
     reason.typeText("No")
-    tap(app.buttons["Reject and end item"])
+    tap(app.buttons["Reject and end the work"])
     tap(app.buttons["OK"])
     XCTAssertTrue(app.staticTexts["It was rejected or sent back."].waitForExistence(timeout: 10))
     XCTAssertFalse(app.staticTexts["Could not read request"].exists || app.buttons["Try again"].exists)

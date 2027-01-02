@@ -38,6 +38,8 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
     Screen(name: "inbox-unknown", arguments: ["-scenario", "inboxUnknown"], taps: [], ready: "Needs you, Unknown"),
     Screen(name: "loading", arguments: ["-scenario", "slow"], taps: [], ready: "Asking the factory…"),
     Screen(name: "no-answer", arguments: ["-scenario", "offline"], taps: [], ready: "No answer from the factory"),
+    Screen(
+      name: "connection", arguments: ["-scenario", "everyday"], taps: ["Connection, *"], ready: "Live"),
     Screen(name: "old-answer", arguments: ["-scenario", "goesOffline"], taps: [], ready: "No new answer"),
     Screen(name: "tickets", arguments: ["-scenario", "everyday", "-open", "board"], taps: [], ready: "library-map"),
     Screen(
@@ -73,15 +75,16 @@ nonisolated final class PhoneScreenChecks: XCTestCase {
       texts: ["Check failed", "Ticket title, \"Keep the filter*", "Stages", "Checks", "History"], controls: ["Cancel run…"]),
     // The top of the same page: only what is in sight is judged by its colors.
     Screen(
-      name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [], ready: "Critical change",
-      texts: ["Critical change", secondFactor, "Read this first"], controls: ["Go to decision", "Open work item"]),
+      name: "request", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: [],
+      ready: "Critical approval",
+      texts: ["Critical approval", secondFactor, "Read this first"], controls: ["Go to decision", "View ticket"]),
     Screen(
       name: "decision", arguments: ["-scenario", "everyday", "-open", "approval:approval-41"], taps: ["Go to decision"],
       ready: "Your decision",
       texts: [
-        "Critical change", secondFactor, "Read this first", "What approving would do", "Checks", "The change", "Your decision",
+        "Critical approval", secondFactor, "Read this first", "What approving would do", "Checks", "The change", "Your decision",
       ],
-      controls: ["Open work item", "Read the change", "Approve…", "Reject and end item…", "Leave for now"]),
+      controls: ["View ticket", "Read the change", "Approve…", "Reject…", "Leave for now"]),
     Screen(
       name: "sign-in", arguments: [], taps: [], ready: "Sign in",
       texts: ["Sign in", "Make a login for this device*"], controls: ["Address", "Login", "Sign in"]),
