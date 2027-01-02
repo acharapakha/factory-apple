@@ -14,6 +14,9 @@ import Observation
 /// - Leaving: a mark is set as well. It is set before anything goes, and it goes last. The only way out is to remove all.
 ///
 /// Only `keep`, `removeOther` and `remove` change that, one at a time and in the order of the taps (`inOrder`).
+///
+/// An iPhone keeps no data of the factory: its notes and the project stay in memory, and nothing of the address is shown
+/// again after the app has been in the background (`goToBackground`). The login stays in the Keychain.
 @MainActor @Observable
 public final class FactorySession {
   public enum State: Sendable {
@@ -87,6 +90,11 @@ public final class FactorySession {
   @ObservationIgnored private let settings: UserDefaults
   @ObservationIgnored private let folder: URL
   @ObservationIgnored private let every: Duration
+  /// On the iPhone: the notes stay in memory, and the project is not saved.
+  @ObservationIgnored private let memory: NotesInMemory?
+  @ObservationIgnored private var chosenProject: String?
+  /// Files of an earlier version are removed once at the start.
+  @ObservationIgnored private var hasRemovedEarlier = false
   @ObservationIgnored private let patience: Duration
   /// A login that the device's own store didn't take, as in a Mac app without a signing team.
   @ObservationIgnored private var held: (login: String, address: URL)?
@@ -95,7 +103,8 @@ public final class FactorySession {
   @ObservationIgnored private var desk: FactoryDesk?
   /// The owner knows of the unclear notes.
   @ObservationIgnored private var passedUnclear = false
-  @ObservationIgnored private var isStepping = false
+  /// The step of `run` that is under way. Going to the background gives it up, so that the return doesn't wait for it.
+  @ObservationIgnored private var stepping: UUID?
   /// The last of the steps that read or change what is stored.
   @ObservationIgnored private var last: Task<Void, Never>?
   /// Each step ends the ones before it, so that a late answer changes nothing.
@@ -113,6 +122,11 @@ public final class FactorySession {
     get { settings.string(forKey: Self.expectedKey) }
     set { settings.set(newValue, forKey: Self.expectedKey) }
   }
+  /// The project that was open last. The iPhone doesn't save it, so it asks the factory at each start.
+  private var lastProject: String? {
+    get { memory == nil ? settings.string(forKey: Self.projectKey) : chosenProject }
+    set { if memory == nil { settings.set(newValue, forKey: Self.projectKey) } else { chosenProject = newValue } }
+  }
   private var isLeaving: Bool {
     get { settings.bool(forKey: Self.leavingKey) }
     set { settings.set(newValue, forKey: Self.leavingKey) }
@@ -120,16 +134,24 @@ public final class FactorySession {
 
   /// `service` names the app in the Keychain.
   public convenience init(service: String) {
-    self.init(logins: KeychainLogins(service: service), settings: .standard, folder: SavedCommands.folder)
+    #if os(iOS)
+      let keepsNothing = true
+    #else
+      let keepsNothing = false
+    #endif
+    self.init(
+      logins: KeychainLogins(service: service), settings: .standard, folder: SavedCommands.folder, keepsNothing: keepsNothing)
   }
+  /// `keepsNothing` is the iPhone: its notes and its project are not written to the device.
   init(
     logins: any LoginStore, settings: UserDefaults, folder: URL, askEvery every: Duration = .seconds(5),
-    patience: Duration = .seconds(10)
+    patience: Duration = .seconds(10), keepsNothing: Bool = false
   ) {
     self.logins = logins
     self.settings = settings
     self.folder = folder
     self.every = every
+    memory = keepsNothing ? NotesInMemory() : nil
     self.patience = patience
     address = settings.string(forKey: Self.addressKey) ?? ""
   }
@@ -138,10 +160,12 @@ public final class FactorySession {
   /// window starts it with `.task`; together they ask no more than one. A window that closes interrupts no question.
   public func run() async {
     while !Task.isCancelled {
-      if !isStepping {
-        isStepping = true
-        await Task { await step() }.value
-        isStepping = false
+      if stepping == nil {
+        let mine = UUID()
+        stepping = mine
+        // The app can leave before the task begins, and then this step is no more.
+        await Task { if stepping == mine { await step() } }.value
+        if stepping == mine { stepping = nil }
       }
       try? await Task.sleep(for: every)
     }
@@ -191,7 +215,7 @@ public final class FactorySession {
   public func choose(_ project: FactoryProject) async {
     guard case .choosing = state, let connection else { return }
     state = .entering
-    settings.set(project.id, forKey: Self.projectKey)
+    lastProject = project.id
     await enter([project], connection)
   }
 
@@ -207,7 +231,8 @@ public final class FactorySession {
     let found: FactoryOffer
     do {
       opening = id
-      defer { opening = nil }
+      // After the connection has gone, `opening` can be that of another switch.
+      defer { if self.connection?.login === connection.login { opening = nil } }
       found = try await HTTPSource.discover(connection.transport)
     }
     guard turn == mine, connection.login === self.connection?.login else { return }
@@ -215,10 +240,15 @@ public final class FactorySession {
     turn += 1
     signInID = UUID()
     let (entered, saved) = (turn, source?.saved)
+    // On a phone the notes are in memory, so this waits for nothing. Nothing may be left when the app goes right now.
+    if memory != nil {
+      saved?.close()
+      desk?.drop()
+    }
     (source, desk, ends, stuck, stuckEnd, passedUnclear) = (nil, nil, [], nil, nil, false)
     state = .entering
     projects?.isShown = false
-    settings.set(id, forKey: Self.projectKey)
+    lastProject = id
     // A late answer writes nothing any more. Its note is there, and the next time in this project asks for the receipt.
     // This waits for a note that is just being written, and a sign-out waits for this.
     await inOrder { try? await self.aside { saved?.close() } }
@@ -267,6 +297,22 @@ public final class FactorySession {
     if sendAgain { do throws(SourceProblem) { try await source.release(command) } catch { return error } }
     if source === self.source, stuck == command { stuck = nil }
     return nil
+  }
+
+  /// The app has gone to the background. An iPhone drops all that it has shown, and the next `run` asks for it again.
+  /// The chosen project stays, so that the owner is not asked at each return. A request that is on its way still gets there.
+  package func goToBackground() {
+    guard let memory else { return }
+    stepping = nil
+    // A request that is on its way holds on to the desk or the page with the projects until it is answered.
+    desk?.drop()
+    projects?.drop()
+    switch state {
+    case .signedOut, .leaving: break
+    default: leave(.opening, cutsOff: false)
+    }
+    // Only now: nothing can write a note any more.
+    memory.clear()
   }
 
   /// Removes the login and then its notes from this device. The login itself is ended in the terminal. False when not
@@ -319,7 +365,7 @@ public final class FactorySession {
     expected = mark
     held = nil
     self.address = address.absoluteString
-    settings.removeObject(forKey: Self.projectKey)
+    lastProject = nil
     let isKept = await isWritten(login, for: address)
     if !isKept, await !removeOther() {
       if turn == mine { leave(.leaving(failed: true)) }
@@ -349,8 +395,13 @@ public final class FactorySession {
       stuckNotes = folder
       return false
     }
+    guard await removeEarlier() else {
+      stuckNotes = folder
+      return false
+    }
     address = ""
     for key in [Self.projectKey, Self.whoseKey, Self.expectedKey, Self.leavingKey] { settings.removeObject(forKey: key) }
+    chosenProject = nil
     return true
   }
   /// The Keychain and the files can keep it waiting, so the screens don't. Nor do they hold one of the few threads that all
@@ -372,16 +423,28 @@ public final class FactorySession {
     try await aside { [logins] in try logins.forget(address) }
   }
   private func clean(_ mark: String) async throws {
-    try await aside { [folder] in try SavedCommands.removeAll(of: mark, in: folder) }
+    try await aside { [folder, memory] in
+      if let memory { SavedCommands.removeAll(of: mark, in: memory) } else { try SavedCommands.removeAll(of: mark, in: folder) }
+    }
+  }
+  /// What an earlier version left on an iPhone: the files of its notes and the saved project. Nothing is entered before
+  /// that is done.
+  private func removeEarlier() async -> Bool {
+    guard memory != nil, !hasRemovedEarlier else { return true }
+    settings.removeObject(forKey: Self.projectKey)
+    do { try await aside { [folder] in try SavedCommands.removeFolder(folder) } } catch { return false }
+    hasRemovedEarlier = true
+    return true
   }
   /// The only way out of a login and out of a connection. Nothing that was learned with it stays on a screen; what is
   /// still noted is found again by the next one.
-  private func leave(_ next: State) {
+  private func leave(_ next: State, cutsOff: Bool = true) {
     turn += 1
     signInID = UUID()
     source?.saved?.close()
-    connection?.transport.end()
+    if cutsOff { connection?.transport.end() } else { connection?.transport.finish() }
     (connection, source, desk, projects, ends, stuck, stuckEnd) = (nil, nil, nil, nil, [], nil, nil)
+    opening = nil
     state = next
   }
 
@@ -393,10 +456,16 @@ public final class FactorySession {
   }
 
   private func open() async {
+    // Before the files of an earlier version: a sign-out removes the login also while they can't be removed.
     if isLeaving {
       _ = await signOut()
       return
     }
+    let before = turn
+    let isClean = await removeEarlier()
+    // The app can have left meanwhile, and then nothing is asked before it returns.
+    guard turn == before else { return }
+    guard isClean else { return state = .waiting(.loginUnavailable) }
     leave(state)
     let mine = turn
     guard let address = Self.address(address) else { return state = .signedOut(nil) }
@@ -439,12 +508,14 @@ public final class FactorySession {
   }
   private func enter(_ found: [FactoryProject], _ new: (transport: Transport, login: LiveLogin)) async {
     connection = new
-    let last = settings.string(forKey: Self.projectKey)
+    let last = lastProject
     guard let project = found.first(where: { $0.id == last }) ?? (found.count == 1 ? found[0] : nil) else {
       return state = found.isEmpty ? .waiting(.gone) : .choosing(found)
     }
+    // Also one that was the only one: a second one that is added meanwhile raises no question at the return.
+    if memory != nil { chosenProject = project.id }
     let source = HTTPSource(
-      new.transport, project, login: new.login.text, commandsIn: folder, askEvery: every
+      new.transport, project, login: new.login.text, commandsIn: folder, inMemory: memory, askEvery: every
     ) { [weak self, signIn = signInID] command in
       Task { @MainActor in
         // The same project can have been opened anew since.

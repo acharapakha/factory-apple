@@ -26,6 +26,8 @@ struct Transport: Sendable {
     line = Line(URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil))
   }
 
+  /// No request begins any more. Those on their way still get their answer.
+  func finish() { line.finish() }
   /// Ends what is on its way. Nothing is sent any more, also not what has its login already.
   func end() { line.end() }
 
@@ -201,6 +203,10 @@ private final class Line: Sendable {
   func end() {
     isOver.withLock { $0 = true }
     session.invalidateAndCancel()
+  }
+  func finish() {
+    isOver.withLock { $0 = true }
+    session.finishTasksAndInvalidate()
   }
 }
 

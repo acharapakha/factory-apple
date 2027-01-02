@@ -57,6 +57,13 @@ public final class FactoryDesk {
     await reading
   }
 
+  /// The phone has left: all that was read for the screens goes at once, also while a request that is on its way still
+  /// holds this desk.
+  package func drop() {
+    source.boardReads.invalidateAll()
+    (approvals, commands, tickets, readTexts, confirmation, note) = ([:], [:], [:], [:], nil, nil)
+  }
+
   // MARK: Pages
 
   /// For a page that shows it, before it is shown. False for a request that is neither listed nor outstanding. A request that

@@ -47,6 +47,10 @@ public struct FactoryGate<Screens: View>: View {
     .task(id: phase == .background) { if phase != .background { await session.run() } }
     #if os(iOS)
       .background(PrivacyCover(theme: theme))
+      // Of the app, not of one window: another one may still show the screens.
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+        session.goToBackground()
+      }
     #endif
   }
 
@@ -93,7 +97,7 @@ public struct FactoryGate<Screens: View>: View {
   #if os(iOS)
     // The iPhone shows nobody its Keychain. Without the app's settings the login is not looked for any more.
     private var lastWay: String {
-      "If it still stays, look on the board first what became of your last requests. All notes of them on this phone are lost with the next step: delete this app and install it again."
+      "If it still stays, look on the board first what became of your last requests. Then delete this app and install it again."
     }
     private func notesStay(_: URL) -> String {
       "The login is gone, but notes of its requests are still on this device. Unlock the device and try again. \(lastWay)"
@@ -148,7 +152,8 @@ public struct FactoryGate<Screens: View>: View {
         message: [
           ofOthers > 0 ? "Sent with an earlier login: \(ofOthers). The factory shows this login no receipt." : nil,
           unreadable > 0 ? "Notes that this app can't read: \(unreadable)." : nil,
-          "They may have been carried out. Look at the present state before you decide anew. They stay noted on this device.",
+          "They may have been carried out. Look at the present state before you decide anew.",
+          keepsNotes ? "They stay noted on this device." : nil,
         ].compactMap(\.self).joined(separator: " ")
       ) {
         GoOnButton(title: "Go on", session: session, id: nil, signIn: session.signInID)
@@ -157,6 +162,13 @@ public struct FactoryGate<Screens: View>: View {
     }
   }
 }
+
+/// The iPhone has its notes only in memory, so no text there speaks of notes on the device.
+#if os(iOS)
+  private let keepsNotes = false
+#else
+  private let keepsNotes = true
+#endif
 
 private struct Notice<Actions: View>: View {
   let title: String
@@ -274,7 +286,9 @@ private struct SignInForm: View {
           SignOutButton()
         } footer: {
           Text(
-            "This device may still keep a login for \(session.address) and notes of its requests. Signing out removes them, and so does signing in to another factory."
+            keepsNotes
+              ? "This device may still keep a login for \(session.address) and notes of its requests. Signing out removes them, and so does signing in to another factory."
+              : "This device may still keep a login for \(session.address). Signing out removes it, and so does signing in to another factory."
           )
           .factoryFont(.detail).foregroundStyle(theme.textSecondary)
         }
@@ -334,7 +348,9 @@ public struct SignOutButton: View {
         } message: {
           Text(
             session.keepsLogin
-              ? "The login and the notes of its requests are removed from this device."
+              ? (keepsNotes
+                ? "The login and the notes of its requests are removed from this device."
+                : "The login is removed from this device.")
               : "This app can't keep the login, so it asks for it again at each start.")
         }
     }

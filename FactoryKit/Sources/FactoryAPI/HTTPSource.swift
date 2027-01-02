@@ -52,11 +52,13 @@ public actor HTTPSource: FactorySource {
   /// `transport` sends.
   init(
     _ transport: Transport, _ project: FactoryProject, login: String, commandsIn folder: URL,
-    askEvery every: Duration = .seconds(5), onStuck: @escaping @Sendable (FactoryCommand) -> Void = { _ in }
+    inMemory memory: NotesInMemory? = nil, askEvery every: Duration = .seconds(5),
+    onStuck: @escaping @Sendable (FactoryCommand) -> Void = { _ in }
   ) {
     self.init(
       transport, project: project.id, operations: project.operations,
-      saved: SavedCommands(in: folder, factory: transport.address, project: project.id, login: login), askEvery: every,
+      saved: SavedCommands(in: folder, factory: transport.address, project: project.id, login: login, memory: memory),
+      askEvery: every,
       onStuck: onStuck)
   }
   private init(
