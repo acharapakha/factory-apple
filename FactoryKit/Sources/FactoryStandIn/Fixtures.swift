@@ -122,7 +122,7 @@
         "1. Push commit \(commit) to the branch \"work/\(number)\" of example/library-map.",
         "2. Open a pull request into \"main\".",
         "3. Merge it into \"main\" at \(Self.base) (method: squash).",
-        "Checks before the merge: these must pass: \"unit\", \"map\". Every check that the target branch requires must be there.",
+        "Checks before the merge: these must pass: \"unit\", \"map\". Every check that the target branch requires must be there. No check may fail or still be running. Others may be skipped or neutral.",
         "Checks now: passed.",
       ]
       if isCritical {
