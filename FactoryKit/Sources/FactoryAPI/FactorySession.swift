@@ -195,6 +195,10 @@ public final class FactorySession {
     }
     guard turn == mine else { return }
     guard isGone else { return leave(.leaving(failed: true)) }
+    // Also here: a sign-out can have come before they could be removed.
+    let isClean = await removeEarlier()
+    guard turn == mine else { return }
+    guard isClean else { return state = .signedOut(.source(.loginUnavailable)) }
     let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let address = Self.address(text), let new = connect(address, login) else {
       return state = .signedOut(.address)
@@ -228,7 +232,8 @@ public final class FactorySession {
     let found: FactoryOffer
     do {
       opening = id
-      defer { opening = nil }
+      // After the connection has gone, `opening` can be that of another switch.
+      defer { if self.connection?.login === connection.login { opening = nil } }
       found = try await HTTPSource.discover(connection.transport)
     }
     guard turn == mine, connection.login === self.connection?.login else { return }
@@ -236,6 +241,11 @@ public final class FactorySession {
     turn += 1
     signInID = UUID()
     let (entered, saved) = (turn, source?.saved)
+    // On a phone the notes are in memory, so this waits for nothing. Nothing may be left when the app goes right now.
+    if memory != nil {
+      saved?.close()
+      desk?.drop()
+    }
     (source, desk, ends, stuck, stuckEnd, passedUnclear) = (nil, nil, [], nil, nil, false)
     state = .entering
     projects?.isShown = false
@@ -294,6 +304,8 @@ public final class FactorySession {
   /// The chosen project stays, so that the owner is not asked at each return. A request that is on its way still gets there.
   package func goToBackground() {
     guard let memory else { return }
+    // A request that is on its way holds on to the desk until it is answered.
+    desk?.drop()
     switch state {
     case .signedOut, .leaving: break
     default: leave(.opening, cutsOff: false)
@@ -427,6 +439,7 @@ public final class FactorySession {
     source?.saved?.close()
     if cutsOff { connection?.transport.end() } else { connection?.transport.finish() }
     (connection, source, desk, projects, ends, stuck, stuckEnd) = (nil, nil, nil, nil, [], nil, nil)
+    opening = nil
     state = next
   }
 
@@ -438,7 +451,11 @@ public final class FactorySession {
   }
 
   private func open() async {
-    guard await removeEarlier() else { return state = .waiting(.loginUnavailable) }
+    let before = turn
+    let isClean = await removeEarlier()
+    // The app can have left meanwhile, and then nothing is asked before it returns.
+    guard turn == before else { return }
+    guard isClean else { return state = .waiting(.loginUnavailable) }
     if isLeaving {
       _ = await signOut()
       return

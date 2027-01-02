@@ -1681,8 +1681,10 @@ private final class EndingLogins: LoginStore {
   }
   await session.choose(projects[1])
   _ = try? await source(session)?.send(FactoryCommand(start))
-  weak let shown = desk(session)
-  #expect(shown != nil)
+  var held = desk(session)
+  weak let shown = held
+  await held?.queue.refresh()
+  #expect(held?.queue.state.value != nil)
 
   await device.leave(session)
   guard case .opening = session.state else {
@@ -1690,6 +1692,9 @@ private final class EndingLogins: LoginStore {
     return
   }
   #expect(session.projects == nil && session.ends.isEmpty && session.stuck == nil)
+  // Also whoever still holds the desk, as a request on its way does, finds nothing there.
+  #expect(held?.queue.state.value == nil)
+  held = nil
   await until { shown == nil }
 
   await device.resume(session)
@@ -1697,6 +1702,27 @@ private final class EndingLogins: LoginStore {
   let next = try #require(desk(session))
   #expect(next.outstanding.isEmpty)
   #expect(try await source(session)?.unsettled() == [])
+}
+
+/// Why: a sign-out is a way past the page that says the files can't be removed, and they must not stay for good.
+@MainActor @Test func aPhoneEntersNothingWhileEarlierFilesStay() async throws {
+  let server = try await Gate().serve()
+  let device = try Device(isPhone: true)
+  defer { device.clear() }
+  let earlier = SavedCommands(in: device.folder, factory: server.address, project: "proj-1", login: "made-up-1")
+  try earlier.keep(FactoryCommand(start), input: "sha256:made-up")
+  let kept = try #require(device.notes.first).deletingLastPathComponent().path(percentEncoded: false)
+  func allow(_ mode: Int) throws { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: kept) }
+  try allow(0o500)
+  defer { try? allow(0o700) }
+
+  let session = await device.start()
+  #expect(await session.signOut())
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  if case .signedOut(.source(.loginUnavailable)) = session.state {} else { Issue.record("\(session.state)") }
+  try allow(0o700)
+  await session.signIn(address: server.address.absoluteString, login: "made-up-1")
+  #expect(desk(session) != nil && device.notes.isEmpty)
 }
 
 #if os(iOS)

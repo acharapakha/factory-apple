@@ -68,7 +68,7 @@ public final class ScreenController<Value: Sendable> {
   /// Being refused a card or an item says nothing about the rest of the project.
   private var isProjectRead: Bool { Value.self == Board.self || Value.self == TicketQueue.self }
 
-  fileprivate func invalidate() {
+  func invalidate() {
     question?.cancel()
     question = nil
     isAsking = false
