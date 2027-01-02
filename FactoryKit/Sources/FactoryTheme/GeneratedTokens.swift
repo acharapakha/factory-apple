@@ -385,8 +385,8 @@ public enum GeneratedTokens {
         progress: ProgressPalette(
             track: HexColor(hex: "#e4e5eb", r: 228, g: 229, b: 235, a: 255),
             done: HexColor(hex: "#7257e5", r: 114, g: 87, b: 229, a: 255),
-            stripe: HexColor(hex: "#7351cc", r: 115, g: 81, b: 204, a: 255),
-            stripeSoft: HexColor(hex: "#7a65c0", r: 122, g: 101, b: 192, a: 255)
+            stripe: HexColor(hex: "#6e4cc8", r: 110, g: 76, b: 200, a: 255),
+            stripeSoft: HexColor(hex: "#826dc5", r: 130, g: 109, b: 197, a: 255)
         ),
         success: TonePalette(
             solid: HexColor(hex: "#087952", r: 8, g: 121, b: 82, a: 255),
