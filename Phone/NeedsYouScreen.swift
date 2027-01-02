@@ -73,21 +73,25 @@ struct NeedsYouScreen: View {
     default: if shown.needsYouCount > 0 { DecisionList(board: shown, isFresh: board.state.isFresh) }
     }
     let work = shown.underWay
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: FactorySpacing.sm) {
-        workHeading(work.count).fixedSize(); Spacer(minLength: 0); link(shown).fixedSize()
-      }
-      VStack(alignment: .leading, spacing: 0) {
-        workHeading(work.count); link(shown)
-      }
+    TwoEnds {
+      workHeading(work.count)
+    } last: {
+      link(shown)
     }
     if work.isEmpty {
-      Text("No agent is at work.").factoryFont(.body).foregroundStyle(theme.textSecondary)
+      Text(noWork(shown)).factoryFont(.body).foregroundStyle(theme.textSecondary)
     }
     ForEach(work.prefix(Self.most)) { WorkCard(item: $0, board: board.state) }
     if work.count > Self.most {
       Button("Show all \(work.count) in progress", action: showTickets).buttonStyle(PhoneButtonStyle(.secondary))
     }
+  }
+
+  /// Work whose state is unknown may be under way.
+  private func noWork(_ shown: Board) -> String {
+    if !shown.unknown.isEmpty { return "Active work is unknown." }
+    if case .stale(_, let readAt, _) = board.state { return "No agent was at work at \(Clock.short(readAt))." }
+    return "No agent is at work."
   }
 
   private func workHeading(_ count: Int) -> some View {

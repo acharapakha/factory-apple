@@ -101,6 +101,7 @@ enum PhoneLaunchOptions {
 
 @Observable final class PhoneNavigation {
   var selectedTab: PhoneTab = .needsYou
+  var lane = TicketLane.inProgress
   private var paths: [PhoneTab: [PhoneRoute]] = [:]
 
   // A page under another page is still open. Only a pop closes it.
@@ -141,14 +142,17 @@ struct PhoneRootView: View {
     TabView(selection: $navigation.selectedTab) {
       Tab("Needs you", systemImage: "tray.full", value: PhoneTab.needsYou) {
         NavigationStack(path: needsYouPath) {
-          NeedsYouScreen(desk: desk) { navigation.selectedTab = .board }
-            .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0, desk: desk) }
+          NeedsYouScreen(desk: desk) {
+            boardPath.wrappedValue = []
+            (navigation.lane, navigation.selectedTab) = (.inProgress, .board)
+          }
+          .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0, desk: desk) }
         }
       }.badge(NeedsYouSummary.from(desk.board.state)?.badge.map { Text(verbatim: $0) })
 
       Tab("Tickets", systemImage: "rectangle.split.3x1", value: PhoneTab.board) {
         NavigationStack(path: boardPath) {
-          BoardScreen(desk: desk)
+          BoardScreen(desk: desk, lane: $navigation.lane)
             .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0, desk: desk) }
         }
       }
